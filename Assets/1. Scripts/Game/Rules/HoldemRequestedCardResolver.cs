@@ -23,27 +23,37 @@ namespace Poker.Application
         public HoldemDealerSelection Resolve(HoldemDealerWork work, HoldemDealerInterpretation selected)
         {
             if (work == null) throw new ArgumentNullException(nameof(work));
+            return ResolveWindow(work.TargetDeal, selected);
+        }
+
+        public HoldemDealerSelection ResolveWindow(HoldemDealWindow deal, HoldemDealerInterpretation selected)
+        {
+            if (deal == null) throw new ArgumentNullException(nameof(deal));
             if (selected == null) throw new ArgumentNullException(nameof(selected));
             if (selected.Intent != HoldemDealerIntent.CardPreference) return HoldemDealerSelection.Unchanged();
-            var deal = work.TargetDeal;
             if (deal.WindowId != window || selected.UtteranceId != utterance)
             { rejected.Clear(); window = deal.WindowId; utterance = selected.UtteranceId; }
 
+            Card? match = DrawMatchingCard(selected, rejected, random);
+            if (!match.HasValue) { proposed = null; return HoldemDealerSelection.Unchanged(); }
+            var chosen = match.Value;
+            int slot = deal.BoardStart + random.NextInt(deal.CardCount);
+            proposed = chosen;
+            return HoldemDealerSelection.Change(selected.UtteranceId, slot, chosen,
+                HoldemCardSourceScope.UndealtOutsideCurrentHandRunout);
+        }
+
+        public static Card? DrawMatchingCard(HoldemDealerInterpretation selected, ISet<Card> excluded, IRandomSource random)
+        {
             var candidates = new List<Card>(13);
             for (int id = 0; id < Card.DeckSize; id++)
             {
                 var card = Card.FromId(id);
                 if (selected.Rank.HasValue && card.Rank != selected.Rank.Value) continue;
                 if (selected.Suit.HasValue && card.Suit != selected.Suit.Value) continue;
-                if (!rejected.Contains(card)) candidates.Add(card);
+                if (!excluded.Contains(card)) candidates.Add(card);
             }
-            if (candidates.Count == 0) { proposed = null; return HoldemDealerSelection.Unchanged(); }
-
-            var chosen = candidates[random.NextInt(candidates.Count)];
-            int slot = deal.BoardStart + random.NextInt(deal.CardCount);
-            proposed = chosen;
-            return HoldemDealerSelection.Change(selected.UtteranceId, slot, chosen,
-                HoldemCardSourceScope.UndealtOutsideCurrentHandRunout);
+            return candidates.Count == 0 ? (Card?)null : candidates[random.NextInt(candidates.Count)];
         }
 
         /// <summary>Call after the core definitively rejected the last proposed card. True if another proposal may follow.</summary>

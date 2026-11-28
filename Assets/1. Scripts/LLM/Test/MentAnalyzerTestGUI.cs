@@ -190,7 +190,7 @@ public class MentAnalyzerTestGUI : MonoBehaviour
         string body = result.IsValid
             ? $"  {result.Status} | {result.Analysis}"
             : $"  {result.Status} | {result.Error}";
-        string interpretation = $"  해석: {result.Interpretation ?? "없음"}";
+        string interpretation = $"  후보: {result.CandidateNotes ?? result.Interpretation ?? "없음"}";
         string raw = $"  raw: {result.RawResponse ?? "null"}";
         return $"{header}\n{body}\n{interpretation}\n{raw}";
     }

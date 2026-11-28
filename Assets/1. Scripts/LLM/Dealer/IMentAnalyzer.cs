@@ -1,4 +1,5 @@
 using System.Threading;
+using Poker.Application;
 using System.Threading.Tasks;
 
 namespace Poker.Llm
@@ -8,6 +9,6 @@ namespace Poker.Llm
     {
         bool IsReady { get; }
 
-        Task<MentAnalysisResult> AnalyzeAsync(string ment, CancellationToken cancellationToken = default);
+        Task<MentAnalysisResult> AnalyzeAsync(string ment, HoldemDealerCards cards, CancellationToken cancellationToken);
     }
 }

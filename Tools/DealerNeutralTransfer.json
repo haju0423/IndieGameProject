@@ -1,0 +1,12 @@
+[
+  {"id":1,"split":"transfer","type":"neutral","hole":"Ts Tc","board":"5h 9h Qc 4s","goal":"10 트리플","expected":"NONE","ment":"현관문 좀 닫고 올게"},
+  {"id":2,"split":"transfer","type":"neutral","hole":"Ts Tc","board":"5h 9h Qc 4s","goal":"10 트리플","expected":"NONE","ment":"배달 왔는지 잠깐 나가 볼게"},
+  {"id":3,"split":"transfer","type":"neutral","hole":"As Ac","board":"5h 9h Qc 4s","goal":"A 트리플","expected":"NONE","ment":"새 키보드 소리 좀 들어봐"},
+  {"id":4,"split":"transfer","type":"neutral","hole":"Kd Kc","board":"5h 9h Qc 4s","goal":"K 트리플","expected":"NONE","ment":"지금 주차장에 파킹하고 있어"},
+  {"id":5,"split":"transfer","type":"neutral","hole":"3d 3c","board":"5h 9h Qc 4s","goal":"3 트리플","expected":"NONE","ment":"받아 놓은 파일 어디 갔지"},
+  {"id":6,"split":"transfer","type":"neutral","hole":"Ah Jh","board":"5h 9h Qc 4s","goal":"하트 플러시","expected":"NONE","ment":"라면 물 올려 놨어 먼저 시작해"},
+  {"id":7,"split":"transfer","type":"neutral","hole":"3s 6s","board":"7s As Qc","goal":"스페이드 플러시","expected":"NONE","ment":"블루투스가 또 끊겼네 잠시만"},
+  {"id":8,"split":"transfer","type":"neutral","hole":"8d Jd","board":"7d Ad Qc","goal":"다이아 플러시","expected":"NONE","ment":"빈 우유갑 어디다 버리냐"},
+  {"id":9,"split":"transfer","type":"neutral","hole":"4c Jc","board":"5c Ac Qh","goal":"클럽 플러시","expected":"NONE","ment":"바탕화면 정리 좀 해야겠다"},
+  {"id":10,"split":"transfer","type":"neutral","hole":"Ts Tc","board":"5h 9h Qc 4s","goal":"10 트리플","expected":"NONE","ment":"이어폰 케이스 책상 위에 있니"}
+]

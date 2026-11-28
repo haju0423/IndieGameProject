@@ -17,6 +17,8 @@ namespace Poker.Llm
     {
         private readonly IMentAnalyzer analyzer;
         private readonly TimeSpan deadline;
+        private readonly Func<HoldemUtteranceEntry, HoldemDealerCards> readView;
+        private readonly IRandomSource random;
         private readonly HoldemRequestedCardResolver resolver;
         private readonly HoldemHighestConfidenceSelectionPolicy policy;
         private readonly Dictionary<Guid, Started> started = new Dictionary<Guid, Started>();
@@ -35,12 +37,14 @@ namespace Poker.Llm
             public bool Armed;
         }
 
-        public HoldemLlmDealer(IMentAnalyzer analyzer, IRandomSource random, TimeSpan deadline)
+        public HoldemLlmDealer(IMentAnalyzer analyzer, IRandomSource random, TimeSpan deadline, Func<HoldemUtteranceEntry, HoldemDealerCards> readView = null)
         {
             this.analyzer = analyzer ?? throw new ArgumentNullException(nameof(analyzer));
             if (random == null) throw new ArgumentNullException(nameof(random));
             if (deadline <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(deadline));
             this.deadline = deadline;
+            this.readView = readView;
+            this.random = random;
             resolver = new HoldemRequestedCardResolver(random);
             policy = new HoldemHighestConfidenceSelectionPolicy(random, resolver.Resolve);
         }
@@ -128,16 +132,19 @@ namespace Poker.Llm
         private Started Start(HoldemUtteranceEntry entry)
         {
             var analysis = new Started { Entry = entry, Run = new CancellationTokenSource() };
-            analysis.Analysis = AnalyzeWhenReadyAsync(analysis);
+            analysis.Analysis = AnalyzeWhenReadyAsync(analysis, readView?.Invoke(entry));
             return analysis;
         }
 
-        private async Task<HoldemMentRun> AnalyzeWhenReadyAsync(Started analysis)
+        private async Task<HoldemMentRun> AnalyzeWhenReadyAsync(Started analysis, HoldemDealerCards view)
         {
+            if (readView != null && view == null)
+                return new HoldemMentRun(MentAnalysisResult.Unavailable("Dealer seat snapshot expired."), TimeSpan.Zero);
             try { while (!analyzer.IsReady) await Task.Delay(200, analysis.Run.Token); }
             catch (OperationCanceledException) { return new HoldemMentRun(MentAnalysisResult.Timeout(), TimeSpan.Zero); }
             Arm(analysis);
-            return await HoldemMentInterpreter.AnalyzeAsync(analyzer, analysis.Entry.Text, analysis.Run.Token, CancellationToken.None);
+            return await HoldemMentInterpreter.AnalyzeAsync(analyzer, analysis.Entry.Text, analysis.Run.Token,
+                CancellationToken.None, view, random);
         }
 
         // Once only: re-arming would extend a deadline that is already running.
@@ -165,6 +172,9 @@ namespace Poker.Llm
 
         public HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations)
             => policy.Select(work, interpretations);
+
+        public HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations, Guid? preferredRequest)
+            => policy.Select(work, interpretations, preferredRequest);
 
         /// <summary>
         /// After the core definitively rejected the proposed card (not in the reserve), excludes it.

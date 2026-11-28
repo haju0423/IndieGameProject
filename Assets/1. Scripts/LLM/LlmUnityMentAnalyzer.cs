@@ -1,251 +1,30 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-using LLMUnity;
-using UnityEngine;
+using Poker.Foundation;
 
-// 1단계(interpreterAgent)가 짧은 연상 메모를 쓰고, 2단계(agent)가 멘트와 메모를 JSON으로 변환한다.
-// 1단계가 없거나 실패하면 멘트만으로 2단계를 실행한다.
-public class LlmUnityMentAnalyzer : MonoBehaviour, IMentAnalyzer
+// The standalone test scene has no table. Use the gameplay reader with an empty board.
+public class LlmUnityMentAnalyzer : Poker.Llm.Unity.LlmUnityMentAnalyzer, IMentAnalyzer
 {
-    private const int MaxInterpretationLength = 120;
-
-    [Tooltip("JSON 변환 에이전트")]
-    [SerializeField] private LLMAgent agent;
-    [Tooltip("연상 메모 에이전트. 비워두면 해석 단계를 건너뛴다. agent와 다른 컴포넌트여야 한다.")]
-    [SerializeField] private LLMAgent interpreterAgent;
-    [SerializeField, Min(0.1f)] private float timeoutSeconds = 5f;
-    [SerializeField, Min(0.1f)] private float interpreterTimeoutSeconds = 4f;
-    [SerializeField, Min(1)] private int interpreterMaxTokens = 80;
-    [SerializeField] private bool warmupOnStart = true;
-
-    // LLMAgent 하나는 요청을 동시에 처리하지 못하므로 에이전트별로 순서대로 보낸다.
-    private readonly SemaphoreSlim _gate = new SemaphoreSlim(1, 1);
-    private readonly SemaphoreSlim _interpreterGate = new SemaphoreSlim(1, 1);
-
-    private CancellationTokenSource lifetime;
-    private Task warmup;
-
-    public bool IsReady => lifetime != null && warmup?.IsCompleted == true && IsAgentReady(agent);
-
-    private bool UsesInterpreter => interpreterAgent != null && interpreterAgent != agent;
-
-    private void Awake()
+    public new async Task<MentAnalysisResult> AnalyzeAsync(string ment, CancellationToken cancellationToken = default)
     {
-        if (agent == null)
+        var clues = await base.AnalyzeAsync(ment, cancellationToken);
+        switch (clues.Status)
         {
-            Debug.LogError($"[{nameof(LlmUnityMentAnalyzer)}] LLMAgent is not assigned.", this);
-            return;
+            case Poker.Llm.MentAnalysisStatus.Cancelled: return MentAnalysisResult.Cancelled();
+            case Poker.Llm.MentAnalysisStatus.Timeout: return MentAnalysisResult.Timeout();
+            case Poker.Llm.MentAnalysisStatus.Unavailable: return MentAnalysisResult.Unavailable(clues.Error);
+            case Poker.Llm.MentAnalysisStatus.InvalidResponse: return MentAnalysisResult.InvalidResponse(clues.Error, clues.RawResponse);
         }
-
-        agent.slot = 0;
-        agent.systemPrompt = MentAnalysisPrompt.SystemPrompt;
-        agent.grammar = MentAnalysisPrompt.JsonSchema;
-        agent.temperature = 0f;
-        agent.numPredict = 64;
-        agent.save = "";
-
-        if (interpreterAgent == agent)
-        {
-            Debug.LogWarning($"[{nameof(LlmUnityMentAnalyzer)}] interpreterAgent must be a different LLMAgent. Interpretation is disabled.", this);
-        }
-        if (!UsesInterpreter) return;
-
-        interpreterAgent.slot = interpreterAgent.llm == agent.llm ? 1 : 0;
-        interpreterAgent.systemPrompt = MentAnalysisPrompt.InterpreterSystemPrompt;
-        interpreterAgent.grammar = "";
-        interpreterAgent.temperature = 0f;
-        interpreterAgent.numPredict = interpreterMaxTokens;
-        interpreterAgent.save = "";
+        using var random = new Poker.Application.CryptographicRandomSource();
+        var result = Poker.Llm.DealerClueReader.Resolve(clues, Array.Empty<Poker.Foundation.Card>(), Array.Empty<Poker.Foundation.Card>(), random);
+        var analysis = result.Analysis;
+        if (analysis.Intent != Poker.Llm.MentIntent.CardRequest) return MentAnalysisResult.Success(MentAnalysis.NoIntent, result.RawResponse);
+        int? rank = analysis.Rank.HasValue ? Array.IndexOf(MentAnalysisContract.RankTokens, Poker.Llm.MentAnalysisContract.RankToToken(analysis.Rank.Value)) + 1 : (int?)null;
+        Suit? suit = null;
+        if (analysis.Suit.HasValue && MentAnalysisContract.TryParseSuit(Poker.Llm.MentAnalysisContract.SuitToToken(analysis.Suit.Value), out var value))
+            suit = value;
+        return MentAnalysisResult.Success(new MentAnalysis(MentIntent.CardRequest, rank, suit, analysis.Confidence, analysis.Explicitness), result.RawResponse)
+            .WithCandidateNotes(result.CandidateNotes).WithInterpretation(result.Interpretation);
     }
-
-    private void OnEnable()
-    {
-        lifetime = new CancellationTokenSource();
-        warmup = warmupOnStart && agent != null ? WarmupAsync(lifetime.Token) : Task.CompletedTask;
-    }
-
-    private void OnDisable()
-    {
-        var stop = lifetime;
-        lifetime = null;
-        if (stop == null) return;
-
-        // Cancel on Unity's thread while the service still exists. No blocking join during teardown.
-        try
-        {
-            if (_gate.CurrentCount == 0 && IsAgentReady(agent)) agent.CancelRequests();
-            if (_interpreterGate.CurrentCount == 0 && IsAgentReady(interpreterAgent)) interpreterAgent.CancelRequests();
-        }
-        finally
-        {
-            stop.Cancel();
-            stop.Dispose();
-        }
-    }
-
-    private async Task WarmupAsync(CancellationToken token)
-    {
-        try
-        {
-            while (!IsAgentReady(agent))
-            {
-                if (agent == null || agent.llm == null || agent.llm.failed) return;
-                await Task.Delay(50, token);
-            }
-
-            if (UsesInterpreter && IsAgentReady(interpreterAgent))
-                await Task.WhenAll(
-                    ChatAsync(agent, _gate, null, timeoutSeconds, token, warmup: true),
-                    ChatAsync(interpreterAgent, _interpreterGate, null, interpreterTimeoutSeconds, token, warmup: true));
-            else
-                await ChatAsync(agent, _gate, null, timeoutSeconds, token, warmup: true);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            Debug.LogWarning($"[{nameof(LlmUnityMentAnalyzer)}] Warmup skipped: {ex.Message}", this);
-        }
-    }
-
-    public async Task<MentAnalysisResult> AnalyzeAsync(string ment, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(ment)) return MentAnalysisResult.Success(MentAnalysis.NoIntent, null);
-        if (agent == null) return MentAnalysisResult.Unavailable("LLMAgent is not assigned.");
-        if (lifetime == null) return MentAnalysisResult.Cancelled();
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
-        cancellationToken = request.Token;
-
-        string interpretation;
-        try
-        {
-            interpretation = await InterpretAsync(ment, cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            return MentAnalysisResult.Cancelled();
-        }
-
-        MentAnalysisResult result = await ConvertAsync(ment, interpretation, cancellationToken);
-        return result.WithInterpretation(interpretation);
-    }
-
-    // 해석은 보조 단계이므로 호출자 취소 외의 실패는 null로 넘기고 2단계를 계속한다.
-    private async Task<string> InterpretAsync(string ment, CancellationToken cancellationToken)
-    {
-        if (!UsesInterpreter || !IsAgentReady(interpreterAgent)) return null;
-
-        try
-        {
-            string reply = await ChatAsync(interpreterAgent, _interpreterGate,
-                MentAnalysisPrompt.BuildInterpreterMessage(ment), interpreterTimeoutSeconds, cancellationToken);
-            return CleanInterpretation(reply);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Debug.LogWarning($"[{nameof(LlmUnityMentAnalyzer)}] Interpretation skipped: {ex.Message}", this);
-            return null;
-        }
-    }
-
-    private async Task<MentAnalysisResult> ConvertAsync(string ment, string interpretation, CancellationToken cancellationToken)
-    {
-        if (!IsReady) return MentAnalysisResult.Unavailable("LLM is not ready.");
-
-        string raw;
-        try
-        {
-            raw = await ChatAsync(agent, _gate,
-                MentAnalysisPrompt.BuildUserMessage(ment, interpretation), timeoutSeconds, cancellationToken);
-        }
-        catch (TimeoutException)
-        {
-            return MentAnalysisResult.Timeout();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            return MentAnalysisResult.Cancelled();
-        }
-        catch (Exception ex)
-        {
-            return MentAnalysisResult.Unavailable(ex.Message);
-        }
-
-        return MentAnalysisParser.TryParse(raw, out MentAnalysis analysis, out string error)
-            ? MentAnalysisResult.Success(analysis, raw)
-            : MentAnalysisResult.InvalidResponse(error, raw);
-    }
-
-    // Start the timeout after acquiring the agent, and keep the slot reserved until native work exits.
-    private static async Task<string> ChatAsync(LLMAgent target, SemaphoreSlim gate, string message,
-        float timeoutSeconds, CancellationToken cancellationToken, bool warmup = false)
-    {
-        await gate.WaitAsync(cancellationToken);
-        Task<string> chat = null;
-        int originalNumPredict = target.numPredict;
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
-            if (warmup) target.numPredict = 0;
-            chat = target.Chat(message, null, null, false);
-            Task deadline = Task.Delay(Timeout.Infinite, timeout.Token);
-
-            if (await Task.WhenAny(chat, deadline) == chat)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                return await chat;
-            }
-
-            // OnDisable cancels native requests before cancelling its lifetime token.
-            if (IsAgentReady(target) && target.isActiveAndEnabled) target.CancelRequests();
-            cancellationToken.ThrowIfCancellationRequested();
-            throw new TimeoutException($"{target.name} timed out.");
-        }
-        finally
-        {
-            if (warmup) target.numPredict = originalNumPredict;
-            if (chat == null || chat.IsCompleted)
-            {
-                if (chat != null && chat.IsFaulted) _ = chat.Exception;
-                gate.Release();
-            }
-            else
-            {
-                _ = ReleaseWhenFinishedAsync(chat, gate);
-            }
-        }
-    }
-
-    private static async Task ReleaseWhenFinishedAsync(Task chat, SemaphoreSlim gate)
-    {
-        try { await chat.ConfigureAwait(false); }
-        catch (Exception) { /* The caller has already received the timeout or cancellation. */ }
-        finally { gate.Release(); }
-    }
-
-    private static string CleanInterpretation(string reply)
-    {
-        if (string.IsNullOrWhiteSpace(reply)) return null;
-
-        int thinkEnd = reply.LastIndexOf("</think>", StringComparison.Ordinal);
-        if (thinkEnd >= 0) reply = reply.Substring(thinkEnd + "</think>".Length);
-
-        foreach (string line in reply.Split('\n'))
-        {
-            string trimmed = line.Trim();
-            if (trimmed.Length == 0) continue;
-            return trimmed.Length > MaxInterpretationLength ? trimmed.Substring(0, MaxInterpretationLength) : trimmed;
-        }
-        return null;
-    }
-
-    private static bool IsAgentReady(LLMAgent target) =>
-        target != null && target.llm != null && target.llm.started && !target.llm.failed;
-
 }

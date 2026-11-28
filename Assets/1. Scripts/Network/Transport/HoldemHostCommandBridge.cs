@@ -588,6 +588,11 @@ namespace Poker.Transport
             lock (gate) { ThrowIfDisposed(); return room.SealFixedBetting(HostConnection, command); }
         }
 
+        public HoldemDealerCards ReadDealerSpeakerView(HoldemUtteranceEntry entry)
+        {
+            lock (gate) { ThrowIfDisposed(); return room.ReadDealerSpeakerView(HostConnection, entry); }
+        }
+
         public bool TryReadProgress(out HoldemRoomView view)
         {
             lock (gate)

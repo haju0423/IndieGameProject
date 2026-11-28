@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using Poker.Application;
+using Poker.Llm;
 using Poker.Online;
 using Poker.Transport;
 
@@ -62,8 +63,7 @@ namespace Poker.Foundation.Tests
         [TearDown]
         public void TearDown() => bridge?.Dispose();
 
-        [Test]
-        public void HeadlessDealerWithoutAnAnalyzerStillDealsTheFlop()
+        private void StartDealerRoom()
         {
             bridge.Dispose();
             identities = new[] { new HoldemClientIdentity("Host"), new HoldemClientIdentity("Guest") };
@@ -74,7 +74,10 @@ namespace Poker.Foundation.Tests
             var start = Request(identities[0], "start");
             start.handId = Guid.NewGuid().ToString("N");
             AssertAccepted(bridge.Dispatch(connections[0], start));
+        }
 
+        private void FinishOpeningBets()
+        {
             for (int i = 0; i < 2; i++)
             {
                 Assert.That(bridge.TryCreateProjection(connections[0], out var host), Is.True);
@@ -86,6 +89,52 @@ namespace Poker.Foundation.Tests
                 act.action = own.game.legal.check ? 1 : 2;
                 AssertAccepted(bridge.Dispatch(connections[actor], act));
             }
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void PracticeDealerUsesThePlayersRequestEvenWithAStrongerNpcRequest(bool canInterpret)
+        {
+            StartDealerRoom();
+            const string playerLine = "왠지 오늘은 운이 좋을 것 같아";
+            const string npcLine = "왕관이 잘 어울리네";
+            var analyzer = new HoldemDealerTurnTests.ScriptedAnalyzer()
+                .Says(npcLine, MentIntent.CardRequest, Rank.King, null, 4, 4);
+            if (canInterpret) analyzer.Says(playerLine, MentIntent.CardRequest, Rank.Seven, null, 1, 1);
+            using var dealer = new HoldemLlmTableDealer(bridge, analyzer, practicePlayer: new SeatId(1));
+            for (int i = 1; i >= 0; i--)
+            {
+                Assert.That(bridge.TryCreateProjection(connections[i], out var own), Is.True);
+                var chat = Request(identities[i], "chat");
+                chat.text = i == 0 ? playerLine : npcLine;
+                chat.toDealer = true;
+                chat.handId = own.game.handId;
+                chat.street = own.game.street;
+                chat.windowId = own.ownUtterances.windowId;
+                Assert.That(bridge.Dispatch(connections[i], chat).Response.accepted, Is.True);
+            }
+            dealer.Tick();
+            FinishOpeningBets();
+            for (int tick = 0; tick < 20; tick++) dealer.Tick();
+            Assert.That(bridge.TryCreateProjection(connections[0], out var player), Is.True);
+            Assert.That(player.game.board.Length, Is.EqualTo(3));
+            var selections = HoldemDealerSelectionPacketReader.Read(player);
+            Assert.That(selections.Count, Is.EqualTo(canInterpret ? 1 : 0));
+            if (canInterpret)
+            {
+                var selected = selections[0];
+                Assert.That(selected.Text, Is.EqualTo(playerLine));
+                Assert.That(Card.FromId(player.game.board[selected.BoardIndex.Value]).Rank, Is.EqualTo(Rank.Seven));
+            }
+            Assert.That(bridge.TryCreateProjection(connections[1], out var npc), Is.True);
+            Assert.That(HoldemDealerSelectionPacketReader.Read(npc), Is.Empty);
+        }
+
+        [Test]
+        public void HeadlessDealerWithoutAnAnalyzerStillDealsTheFlop()
+        {
+            StartDealerRoom();
+            FinishOpeningBets();
 
             Assert.That(bridge.TryCreateProjection(connections[0], out var before), Is.True);
             Assert.That(before.game.board, Is.Empty);

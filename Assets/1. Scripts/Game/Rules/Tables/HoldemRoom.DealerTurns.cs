@@ -1,10 +1,27 @@
 using System;
+using System.Linq;
 using Poker.Foundation;
 
 namespace Poker.Application
 {
     public sealed partial class HoldemRoom
     {
+        public HoldemDealerCards ReadDealerSpeakerView(Guid hostConnection, HoldemUtteranceEntry entry)
+        {
+            lock (gate)
+            {
+                if (Guard(hostConnection, true, out _) != HoldemRoomError.None || entry == null
+                    || session.CurrentHandId != entry.HandId) return null;
+                var view = session.GetSnapshot(entry.Speaker);
+                if (view.Street != entry.Street) return null;
+                var others = Enumerable.Range(0, view.SeatCount).Select(view.GetSeatAt)
+                    .Where(s => !s.IsViewer && s.WasDealtIn)
+                    .Select(s => session.GetSnapshot(s.Seat).GetSeat(s.Seat)).ToArray();
+                return new HoldemDealerCards(Enumerable.Range(0, view.OwnCardCount).Select(view.GetOwnCard).ToArray(),
+                    Enumerable.Range(0, view.BoardCount).Select(view.GetBoardCard).ToArray(), others);
+            }
+        }
+
         public HoldemRoomError CloseDealerInput(Guid hostConnection, Guid dealWindowId)
         {
             lock (gate)
