@@ -115,3 +115,13 @@ InitTestScene*.unity*
 
 # LLMUnity native libraries (auto-downloaded on editor load)
 /[Aa]ssets/[Ss]treaming[Aa]ssets/LlamaLib-*
+
+# Recreated by Tools/Install-DealerLanguage.ps1 from pinned model files and NuGet packages.
+!/Tools/DealerLanguageHost/DealerLanguage.csproj
+/Tools/__pycache__/
+/Tools/DealerLanguageHost/bin/
+/Tools/DealerLanguageHost/obj/
+/Assets/StreamingAssets/DealerLanguage/*.exe*
+/Assets/StreamingAssets/DealerLanguage/*.dll*
+/Assets/StreamingAssets/DealerLanguage/model.onnx*
+/Assets/StreamingAssets/DealerLanguage/sentencepiece.bpe.model*

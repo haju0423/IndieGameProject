@@ -20,6 +20,8 @@ namespace Poker.Online
         private readonly IHoldemOpenUtterancePort open;
         private readonly HoldemDealerTurnCoordinator coordinator;
         private readonly HoldemDealerAiAssist ai;
+        private readonly SeatId? practicePlayer;
+        private Guid? practiceRequest;
         private readonly CryptographicRandomSource random = new CryptographicRandomSource();
         private readonly Stopwatch clock = Stopwatch.StartNew();
         private HoldemDealerWork current;
@@ -41,12 +43,14 @@ namespace Poker.Online
                 | HoldemUtteranceSeats.Folded | HoldemUtteranceSeats.Busted,
                 HoldemUtteranceVisibility.OwnOnly, HoldemUtteranceBatchRetention.UntilHostAcknowledges);
 
-        public HoldemLlmTableDealer(IHoldemSocialHostPort host, IMentAnalyzer analyzer)
+        public HoldemLlmTableDealer(IHoldemSocialHostPort host, IMentAnalyzer analyzer, SeatId? practicePlayer = null)
         {
             this.host = host ?? throw new ArgumentNullException(nameof(host));
+            this.practicePlayer = practicePlayer;
             open = host as IHoldemOpenUtterancePort;
             coordinator = new HoldemDealerTurnCoordinator(host, this, MaximumActiveWait, () => clock.Elapsed);
-            ai = analyzer == null ? null : new HoldemDealerAiAssist(analyzer);
+            ai = analyzer == null ? null : new HoldemDealerAiAssist(analyzer,
+                open == null ? (Func<HoldemUtteranceEntry, HoldemDealerCards>)null : open.ReadDealerSpeakerView);
         }
 
         public void Tick()
@@ -101,7 +105,15 @@ namespace Poker.Online
             bool fallback = fallbackPending && work.TargetDeal.WindowId == fallbackWindow;
             fallbackPending = false;
             int requests = work.SourceUtterances?.Count ?? 0;
-            bool normalDeal = !fallback && random.NextInt(5) == 0;
+            practiceRequest = null;
+            for (int i = 0; practicePlayer.HasValue && i < requests; i++)
+            {
+                var entry = work.SourceUtterances.GetEntry(i);
+                if (entry.Speaker != practicePlayer.Value) continue;
+                practiceRequest = entry.CommandId;
+                break;
+            }
+            bool normalDeal = !fallback && !practiceRequest.HasValue && random.NextInt(5) == 0;
             if (!fallback && !normalDeal && ai != null && requests > 0 && ai.Begin(work)) return;
             ai?.Discard(work);
             HoldemDealerAiAssist.EditorLog("[AI 딜러] 최종 선택 → " + work.TargetDeal.Street + " 변경 없음 ("
@@ -154,7 +166,7 @@ namespace Poker.Online
         public bool IsAnalyzing => ai != null && ai.IsAnalyzing;
 
         public HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations)
-            => ai != null && ai.Owns(work) ? ai.Select(work, interpretations) : HoldemDealerSelection.Unchanged();
+            => ai != null && ai.Owns(work) ? ai.Select(work, interpretations, practiceRequest) : HoldemDealerSelection.Unchanged();
 
         public void Dispose()
         {

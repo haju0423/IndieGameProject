@@ -330,7 +330,7 @@ public sealed class Play2RoomSession : MonoBehaviour
         var host = new HoldemClientIdentity(nickname.Length == 0 ? "플레이어" : nickname);
         preview = new HoldemHostCommandBridge(host, HoldemLlmTableDealer.CreateConfig(),
             new SeatId(1), previewRandom, utterancePolicy: HoldemLlmTableDealer.CreateUtterancePolicy(), chatEnabled: true);
-        previewDealer = new HoldemLlmTableDealer(preview, roomAnalyzer);
+        previewDealer = new HoldemLlmTableDealer(preview, roomAnalyzer, practicePlayer: new SeatId(1));
         string[] opponents = { "황소", "고양이", "부엉이" };
         for (int i = 0; i < previewSeats.Length; i++)
         {

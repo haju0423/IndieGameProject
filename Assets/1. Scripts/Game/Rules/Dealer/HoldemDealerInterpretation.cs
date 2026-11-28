@@ -4,6 +4,20 @@ using Poker.Foundation;
 
 namespace Poker.Application
 {
+    /// <summary>Local dealer input captured at request time. Never included in player snapshots.</summary>
+    public sealed class HoldemDealerCards
+    {
+        public HoldemDealerCards(Card[] hole, Card[] board, HoldemSeatView[] others = null)
+        {
+            Hole = Array.AsReadOnly(hole);
+            Board = Array.AsReadOnly(board);
+            Others = Array.AsReadOnly(others ?? Array.Empty<HoldemSeatView>());
+        }
+        public IReadOnlyList<Card> Hole { get; }
+        public IReadOnlyList<Card> Board { get; }
+        public IReadOnlyList<HoldemSeatView> Others { get; }
+    }
+
     // Internal adapter vocabulary, not the model's agreed wire format or a success decision.
     public enum HoldemDealerIntent { NoRequest, CardPreference }
 
@@ -161,6 +175,7 @@ namespace Poker.Application
     public interface IHoldemOpenUtterancePort
     {
         IReadOnlyList<HoldemUtteranceEntry> ReadOpenUtterances();
+        HoldemDealerCards ReadDealerSpeakerView(HoldemUtteranceEntry entry);
     }
 
     /// <summary>Optional in-process clock publication. No player wire command exposes this capability.</summary>

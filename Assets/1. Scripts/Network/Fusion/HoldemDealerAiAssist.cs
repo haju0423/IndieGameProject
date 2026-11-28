@@ -23,7 +23,8 @@ namespace Poker.Online
         private HoldemDealerSelection lastDecision;
         private bool reposting;
 
-        internal HoldemDealerAiAssist(IMentAnalyzer analyzer) { dealer = new HoldemLlmDealer(analyzer, random, Deadline); }
+        internal HoldemDealerAiAssist(IMentAnalyzer analyzer, Func<HoldemUtteranceEntry, HoldemDealerCards> readView)
+        { dealer = new HoldemLlmDealer(analyzer, random, Deadline, readView); }
 
         internal bool IsAnalyzing => dealer.IsBusy;
         internal bool IsReady => dealer.IsReady;
@@ -74,8 +75,8 @@ namespace Poker.Online
             return coordinator.TryPostInterpretations(current, batch);
         }
 
-        internal HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations)
-            => lastDecision = dealer.Select(work, interpretations);
+        internal HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations, Guid? preferredRequest = null)
+            => lastDecision = dealer.Select(work, interpretations, preferredRequest);
 
         /// <summary>The proposed card was not in the reserve: exclude it and reopen the same deal window.</summary>
         internal bool TryReopen(HoldemDealerTurnCoordinator coordinator, HoldemRoomReceipt receipt)
@@ -137,7 +138,7 @@ namespace Poker.Online
             var result = report.Result;
             var log = new StringBuilder("[AI 딜러] 해석 · 자리 ").Append(report.Speaker.Value).Append(" \"").Append(report.Text)
                 .Append("\" · ").Append((int)report.Elapsed.TotalMilliseconds).Append("ms");
-            log.Append("\n  해석: ").Append(result.Interpretation?.Replace("\n", " / ") ?? "(해석 단계 없음)");
+            log.Append("\n  후보: ").Append(result.CandidateNotes ?? result.Interpretation ?? "(후보 생성 단계 없음)");
             log.Append("\n  JSON: ").Append(result.RawResponse ?? "(없음)");
             if (!result.IsValid) log.Append("\n  → ").Append(result.Status).Append(" · 요청 없음으로 처리");
             Debug.Log(log.ToString());

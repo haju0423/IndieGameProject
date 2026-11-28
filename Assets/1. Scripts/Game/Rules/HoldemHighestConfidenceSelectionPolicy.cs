@@ -44,6 +44,9 @@ namespace Poker.Application
         }
 
         public HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations)
+            => Select(work, interpretations, null);
+
+        public HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations, Guid? preferredRequest)
         {
             if (work == null) throw new ArgumentNullException(nameof(work));
             if (interpretations == null) throw new ArgumentNullException(nameof(interpretations));
@@ -51,7 +54,14 @@ namespace Poker.Application
             var window = work.TargetDeal.WindowId;
             var previous = window == chosenWindow && chosen != null && interpretations.MatchesWork(work)
                 ? interpretations.Find(chosen.UtteranceId) : null;
-            var candidate = previous != null && previous.Matches(chosen) ? previous : Choose(work, interpretations, random);
+            HoldemDealerInterpretation candidate;
+            if (preferredRequest.HasValue)
+            {
+                if (!interpretations.MatchesWork(work)) throw new ArgumentException("Interpretations must match the complete closed input.", nameof(interpretations));
+                candidate = interpretations.Find(preferredRequest.Value);
+                if (candidate?.Intent != HoldemDealerIntent.CardPreference) return HoldemDealerSelection.Unchanged();
+            }
+            else candidate = previous != null && previous.Matches(chosen) ? previous : Choose(work, interpretations, random);
             chosenWindow = window; chosen = candidate;
             if (candidate == null) return HoldemDealerSelection.Unchanged();
 

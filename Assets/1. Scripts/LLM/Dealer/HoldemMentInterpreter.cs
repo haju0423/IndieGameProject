@@ -40,7 +40,8 @@ namespace Poker.Llm
         /// cancellations and invalid responses become no-request entries, never card preferences.
         /// </summary>
         public static async Task<HoldemMentInterpretation> InterpretAsync(HoldemDealerWork work, IMentAnalyzer analyzer,
-            TimeSpan deadline, CancellationToken cancellationToken = default)
+            TimeSpan deadline, CancellationToken cancellationToken = default,
+            Func<HoldemUtteranceEntry, HoldemDealerCards> readView = null)
         {
             if (work == null) throw new ArgumentNullException(nameof(work));
             if (analyzer == null) throw new ArgumentNullException(nameof(analyzer));
@@ -50,11 +51,18 @@ namespace Poker.Llm
 
             var source = work.SourceUtterances;
             var analyses = new Task<HoldemMentRun>[source.Count];
+            using var random = new CryptographicRandomSource();
             using (var round = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 round.CancelAfter(deadline);
                 for (int i = 0; i < source.Count; i++)
-                    analyses[i] = AnalyzeAsync(analyzer, source.GetEntry(i).Text, round.Token, cancellationToken);
+                {
+                    var entry = source.GetEntry(i);
+                    var cards = readView?.Invoke(entry);
+                    analyses[i] = readView != null && cards == null
+                        ? Task.FromResult(new HoldemMentRun(MentAnalysisResult.Unavailable("Dealer seat snapshot expired."), TimeSpan.Zero))
+                        : AnalyzeAsync(analyzer, entry.Text, round.Token, cancellationToken, cards, random);
+                }
                 return await CollectAsync(work, analyses);
             }
         }
@@ -95,14 +103,18 @@ namespace Poker.Llm
 
         // Failures are recorded as results; nothing escapes to stop the deal.
         internal static async Task<HoldemMentRun> AnalyzeAsync(IMentAnalyzer analyzer, string text,
-            CancellationToken round, CancellationToken caller)
+            CancellationToken round, CancellationToken caller, HoldemDealerCards view, IRandomSource random)
         {
             var stopwatch = Stopwatch.StartNew();
             MentAnalysisResult result;
             try
             {
                 while (!analyzer.IsReady) await Task.Delay(200, round);
-                result = await analyzer.AnalyzeAsync(text, round);
+                result = await analyzer.AnalyzeAsync(text, view, round);
+                if (result.IsValid && result.Clues != null)
+                {
+                    result = DealerClueReader.Resolve(result, view?.Hole ?? Array.Empty<Card>(), view?.Board ?? Array.Empty<Card>(), random);
+                }
             }
             catch (OperationCanceledException)
             {

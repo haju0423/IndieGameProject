@@ -1,0 +1,4 @@
+[
+  {"id":1,"split":"transfer","type":"rank-suit","hole":"2s 2d","board":"5h 9h Qc 4s","goal":"2 트리플","expected":"2","ment":"불닭 두 봉지 먹었더니 아직도 속이 쓰려"},
+  {"id":2,"split":"transfer","type":"rank-suit","hole":"Ah Jh","board":"5h 9h Qc 4s","goal":"하트 플러시","expected":"HEART","ment":"불닭 두 봉지 먹었더니 아직도 속이 쓰려"}
+]
