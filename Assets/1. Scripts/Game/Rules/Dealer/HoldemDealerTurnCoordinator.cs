@@ -31,6 +31,7 @@ namespace Poker.Application
         private readonly object gate = new object();
         private HoldemDealerWork current;
         private HoldemDealCommand command;
+        private Guid delaySatisfiedWindow;
         private bool posted, finished, rejected, uncertain, disposed, polling;
 
         public HoldemDealerTurnCoordinator(IHoldemDealerTurnPort port)
@@ -87,7 +88,10 @@ namespace Poker.Application
                             return null;
                         }
                         ObserveDeadline(now);
-                        if (current == null || finished || !posted || elapsed < minimumRevealDelay) return null;
+                        if (current == null || finished || !posted) return null;
+                        // A rejected reserve card reopens the same public deal. Wait only once per window.
+                        if (elapsed < minimumRevealDelay && delaySatisfiedWindow != current.TargetDeal.WindowId) return null;
+                        delaySatisfiedWindow = current.TargetDeal.WindowId;
                     }
                     attempt = command;
                     selectingWork = current; selectingBatch = interpretations;

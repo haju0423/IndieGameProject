@@ -436,8 +436,7 @@ internal sealed partial class Play2TableHud
         if (settlementReady && (finale == Play2MatchFinale.Beat.None || portrait)) settlementCard.Present(packet, settlement, table.IsHost, table.IsPractice, table.WatchingPractice, actionPending, DisplayName);
         else settlementCard.Hide();
         turn.text = packet.paused ? "연결 대기 중" : table.WaitingToReveal ? "칩 모으는 중"
-            : game.dealPending ? "딜러가 요청을 읽고 있어요"
-            : game.revealPending || dealing && game.board.Length > 0 ? "카드 공개 중"
+            : game.dealPending || game.revealPending || dealing && game.board.Length > 0 ? "카드 공개 중"
             : dealing ? "손패 배분 중" : "처리 중";
         turn.color = Play2UGui.Cream;
         turn.gameObject.SetActive(packet.paused || dealing || !game.hasResult && (game.dealPending || game.revealPending || actionPending));

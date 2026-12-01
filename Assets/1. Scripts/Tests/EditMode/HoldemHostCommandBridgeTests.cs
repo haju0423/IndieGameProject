@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Poker.Application;
 using Poker.Llm;
@@ -101,7 +102,8 @@ namespace Poker.Foundation.Tests
             var analyzer = new HoldemDealerTurnTests.ScriptedAnalyzer()
                 .Says(npcLine, MentIntent.CardRequest, Rank.King, null, 4, 4);
             if (canInterpret) analyzer.Says(playerLine, MentIntent.CardRequest, Rank.Seven, null, 1, 1);
-            using var dealer = new HoldemLlmTableDealer(bridge, analyzer, practicePlayer: new SeatId(1));
+            TimeSpan now = TimeSpan.Zero;
+            using var dealer = new HoldemLlmTableDealer(bridge, analyzer, practicePlayer: new SeatId(1), monotonicClock: () => now);
             for (int i = 1; i >= 0; i--)
             {
                 Assert.That(bridge.TryCreateProjection(connections[i], out var own), Is.True);
@@ -115,6 +117,8 @@ namespace Poker.Foundation.Tests
             }
             dealer.Tick();
             FinishOpeningBets();
+            dealer.Tick();
+            now = TimeSpan.FromSeconds(2);
             for (int tick = 0; tick < 20; tick++) dealer.Tick();
             Assert.That(bridge.TryCreateProjection(connections[0], out var player), Is.True);
             Assert.That(player.game.board.Length, Is.EqualTo(3));
@@ -138,9 +142,16 @@ namespace Poker.Foundation.Tests
 
             Assert.That(bridge.TryCreateProjection(connections[0], out var before), Is.True);
             Assert.That(before.game.board, Is.Empty);
-            using (var dealer = new HoldemLlmTableDealer(bridge, null))
+            TimeSpan now = TimeSpan.Zero;
+            using (var dealer = new HoldemLlmTableDealer(bridge, null, monotonicClock: () => now))
             {
                 dealer.Tick();
+                now = TimeSpan.FromSeconds(1.59);
+                dealer.Tick();
+                Assert.That(bridge.TryCreateProjection(connections[1], out var waiting), Is.True);
+                Assert.That(waiting.game.pendingBoardCount, Is.EqualTo(3));
+                Assert.That(waiting.game.board, Is.Empty);
+                now = TimeSpan.FromSeconds(1.6);
                 dealer.Tick();
             }
             Assert.That(bridge.TryCreateProjection(connections[1], out var after), Is.True);
@@ -148,6 +159,52 @@ namespace Poker.Foundation.Tests
             Assert.That(after.game.board, Has.Length.EqualTo(3));
             Assert.That(after.game.board.Distinct().Count(), Is.EqualTo(3));
             Assert.That(after.game.seats[0].visibleCards, Is.Empty);
+        }
+
+        [Test]
+        public void NaturalDrawWaitsForAllDesignatedLinesEvenAfterTheMinimumDelay()
+        {
+            StartDealerRoom();
+            var analyzer = new HoldemDealerTurnTests.ScriptedAnalyzer();
+            var replies = new[] { new TaskCompletionSource<MentAnalysisResult>(), new TaskCompletionSource<MentAnalysisResult>() };
+            TimeSpan now = TimeSpan.Zero;
+            using var dealer = new HoldemLlmTableDealer(bridge, analyzer, monotonicClock: () => now, drawRandom: new NaturalDraw());
+            for (int i = 0; i < replies.Length; i++)
+            {
+                var reply = replies[i];
+                Assert.That(bridge.TryCreateProjection(connections[i], out var view), Is.True);
+                var chat = Request(identities[i], "chat");
+                chat.text = "테스트 멘트 " + i;
+                chat.toDealer = true;
+                chat.handId = view.game.handId;
+                chat.street = view.game.street;
+                chat.windowId = view.ownUtterances.windowId;
+                analyzer.Replies[chat.text] = _ => reply.Task;
+                Assert.That(bridge.Dispatch(connections[i], chat).Response.accepted, Is.True);
+            }
+            dealer.Tick();
+            FinishOpeningBets();
+            dealer.Tick();
+            now = TimeSpan.FromSeconds(3);
+            var intent = MentAnalysisResult.Success(new MentAnalysis(MentIntent.CardRequest, Rank.Seven, null, 4, 4), "{}");
+            replies[0].SetResult(intent);
+            dealer.Tick();
+            dealer.Tick();
+            Assert.That(bridge.TryCreateProjection(connections[0], out var waiting), Is.True);
+            Assert.That(waiting.game.board, Is.Empty);
+            Assert.That(waiting.game.pendingBoardCount, Is.EqualTo(3));
+            replies[1].SetResult(intent);
+            dealer.Tick();
+            dealer.Tick();
+            Assert.That(bridge.TryCreateProjection(connections[0], out var revealed), Is.True);
+            Assert.That(revealed.game.board, Has.Length.EqualTo(3));
+            Assert.That(revealed.game.pendingBoardCount, Is.Zero);
+            Assert.That(HoldemDealerSelectionPacketReader.Read(revealed), Is.Empty);
+        }
+
+        private sealed class NaturalDraw : IRandomSource
+        {
+            public int NextInt(int exclusiveMax) => 0;
         }
 
         [TestCase("other"), TestCase("self"), TestCase("absent"), TestCase("all-in")]
