@@ -49,7 +49,7 @@ public sealed class Play2TablePreview : MonoBehaviour
 
     private const float BoardScale = 1.82f, BoardTilt = 18f, BoardZ = -.045f;
     private static float BoardEdgeRise => .060f * BoardScale * Mathf.Sin(BoardTilt * Mathf.Deg2Rad);
-    private const float BoardDealDuration = 0.95f;
+    private const float BoardSlideDuration = .36f, BoardBackHold = .7f, BoardFlipDuration = .27f;
     private const float ReadBoardBetweenStreets = .46f;
     private readonly float[] boardLandedAt = new float[5];
     private readonly List<CardVisual> cards = new List<CardVisual>(13);
@@ -433,12 +433,9 @@ public sealed class Play2TablePreview : MonoBehaviour
             else if (revealed) grips[player].Reveal(seat.visibleCards[0], seat.visibleCards[1], false);
             else animationUntil = Mathf.Max(animationUntil, Time.time + delay + Play2CardGrip.Duration(gap, showFaces && game.board.Length == 0 && !game.hasResult));
         }
-        int first = board;
-        while (board < game.board.Length)
-        {
-            StartCoroutine(DealBoardCard(game.board[board], board, first, sameHand || !game.hasResult));
-            board++;
-        }
+        ScheduleBoardCards(game.board.Length, sameHand);
+        if (game.dealPending)
+            ScheduleBoardCards(Mathf.Min(boardCards.Length, game.board.Length + game.pendingBoardCount), true);
         RefreshRequestMarkers();
         reactions.Present(packet);
         if (!sameHand && Showdown == ShowdownBeat.Finished) reactions.FinishShowdown(game, false);
@@ -545,7 +542,14 @@ public sealed class Play2TablePreview : MonoBehaviour
         card.SetCard(new Card(value.Rank == Poker.Foundation.Rank.Ace ? 1 : (int)value.Rank, suit));
     }
 
-    private IEnumerator DealBoardCard(int cardId, int index, int groupStart, bool animate)
+    private void ScheduleBoardCards(int count, bool animate)
+    {
+        int first = board;
+        while (board < count)
+            StartCoroutine(DealBoardCard(board++, first, animate));
+    }
+
+    private IEnumerator DealBoardCard(int index, int groupStart, bool animate)
     {
         if (animate)
         {
@@ -566,9 +570,10 @@ public sealed class Play2TablePreview : MonoBehaviour
             if (delay > 0f) yield return new WaitForSeconds(delay);
         }
         var card = Instantiate(cardPrefab, tabletop);
-        card.transform.Find("Front").GetComponent<MeshRenderer>().sharedMaterial = boardFaceMaterial;
+        var front = card.transform.Find("Front").GetComponent<MeshRenderer>();
+        front.sharedMaterial = boardFaceMaterial;
+        front.enabled = false;
         cards.Add(card);
-        SetCardValue(card, cardId);
 
         var pose = card.transform;
         Quaternion boardFacing = Quaternion.Euler(0f, SeatEye.eulerAngles.y, 0f);
@@ -580,22 +585,30 @@ public sealed class Play2TablePreview : MonoBehaviour
         {
             tableAudio.CardSlide();
             Vector3 start = tabletop.InverseTransformPoint(DealOrigin);
+            Vector3 faceDown = end - Vector3.up * BoardEdgeRise;
             pose.localPosition = start;
             pose.localRotation = boardFacing * Quaternion.Euler(0f, 0f, 179.9f);
 
-            var motion = AddDealMotion(card, start, end);
+            var motion = AddDealMotion(card, start, faceDown);
             motion.Initialization();
             motion.PlayFeedbacks();
 
-            yield return new WaitForSeconds(.54f);
+            yield return new WaitForSeconds(BoardSlideDuration + BoardBackHold);
+            while (state.game.board.Length <= index) yield return null;
+        }
+        SetCardValue(card, state.game.board[index]);
+        front.enabled = true;
+        if (animate)
+        {
             var back = pose.localRotation;
-            for (float t = 0; t < 1; t += Time.deltaTime / .27f)
+            var from = pose.localPosition;
+            for (float t = 0; t < 1; t += Time.deltaTime / BoardFlipDuration)
             {
-                pose.localRotation = Quaternion.Slerp(back, shown, Mathf.SmoothStep(0, 1, t));
+                float turn = Mathf.SmoothStep(0, 1, t);
+                pose.localPosition = Vector3.Lerp(from, end, turn) + Vector3.up * (.08f * Mathf.Sin(Mathf.PI * turn));
+                pose.localRotation = Quaternion.Slerp(back, shown, turn);
                 yield return null;
             }
-            pose.localRotation = shown;
-            yield return new WaitForSeconds(BoardDealDuration - .81f);
         }
         pose.SetLocalPositionAndRotation(end, shown);
         boardCards[index] = card;
@@ -611,7 +624,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         {
             AnimatePositionTarget = card.gameObject, Space = MMF_Position.Spaces.Local,
             Mode = MMF_Position.Modes.AtoB, RelativePosition = false, InitialPosition = start,
-            DestinationPosition = end, AnimatePositionDuration = 0.36f,
+            DestinationPosition = end, AnimatePositionDuration = BoardSlideDuration,
             AnimatePositionTween = new MMTweenType(AnimationCurve.EaseInOut(0, 0, 1, 1))
         });
         return motion;

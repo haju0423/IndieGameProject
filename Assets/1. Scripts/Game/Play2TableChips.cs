@@ -163,7 +163,9 @@ internal sealed class Play2TableChips : MonoBehaviour
 
     private void QueueSweepOnTransition(HoldemGamePacket before, HoldemGamePacket after)
     {
-        if (after.board.Length > before.board.Length || after.hasResult && !before.hasResult)
+        bool startsDeal = after.dealPending && after.dealWindowId != before.dealWindowId;
+        bool missedDeal = after.board.Length > before.board.Length && !before.dealPending;
+        if (startsDeal || missedDeal || after.hasResult && !before.hasResult)
             beats.Enqueue((null, ++RequestedSweep, targetCount));
     }
 

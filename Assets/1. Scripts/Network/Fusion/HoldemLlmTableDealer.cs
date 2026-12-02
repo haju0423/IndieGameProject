@@ -15,6 +15,7 @@ namespace Poker.Online
     public sealed class HoldemLlmTableDealer : IDisposable, IHoldemDealerSelectionPolicy
     {
         private static readonly TimeSpan MaximumActiveWait = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan MinimumDealWait = TimeSpan.FromSeconds(1.6);
         private const double RevealHoldSeconds = 5;
         private readonly IHoldemSocialHostPort host;
         private readonly IHoldemOpenUtterancePort open;
@@ -22,8 +23,10 @@ namespace Poker.Online
         private readonly HoldemDealerAiAssist ai;
         private readonly SeatId? practicePlayer;
         private Guid? practiceRequest;
-        private readonly CryptographicRandomSource random = new CryptographicRandomSource();
-        private readonly Stopwatch clock = Stopwatch.StartNew();
+        private readonly IRandomSource random;
+        private readonly CryptographicRandomSource ownedRandom;
+        private readonly Func<TimeSpan> now;
+        private bool keepShuffledCard;
         private HoldemDealerWork current;
         private Guid fallbackWindow, revealHand;
         private HoldemStreet revealStreet;
@@ -43,12 +46,16 @@ namespace Poker.Online
                 | HoldemUtteranceSeats.Folded | HoldemUtteranceSeats.Busted,
                 HoldemUtteranceVisibility.OwnOnly, HoldemUtteranceBatchRetention.UntilHostAcknowledges);
 
-        public HoldemLlmTableDealer(IHoldemSocialHostPort host, IMentAnalyzer analyzer, SeatId? practicePlayer = null)
+        public HoldemLlmTableDealer(IHoldemSocialHostPort host, IMentAnalyzer analyzer, SeatId? practicePlayer = null,
+            Func<TimeSpan> monotonicClock = null, IRandomSource drawRandom = null)
         {
             this.host = host ?? throw new ArgumentNullException(nameof(host));
             this.practicePlayer = practicePlayer;
+            random = drawRandom ?? (ownedRandom = new CryptographicRandomSource());
             open = host as IHoldemOpenUtterancePort;
-            coordinator = new HoldemDealerTurnCoordinator(host, this, MaximumActiveWait, () => clock.Elapsed);
+            var clock = Stopwatch.StartNew();
+            now = monotonicClock ?? (() => clock.Elapsed);
+            coordinator = new HoldemDealerTurnCoordinator(host, this, MaximumActiveWait, now, MinimumDealWait);
             ai = analyzer == null ? null : new HoldemDealerAiAssist(analyzer,
                 open == null ? (Func<HoldemUtteranceEntry, HoldemDealerCards>)null : open.ReadDealerSpeakerView);
         }
@@ -113,11 +120,12 @@ namespace Poker.Online
                 practiceRequest = entry.CommandId;
                 break;
             }
-            bool normalDeal = !fallback && !practiceRequest.HasValue && random.NextInt(5) == 0;
-            if (!fallback && !normalDeal && ai != null && requests > 0 && ai.Begin(work)) return;
+            keepShuffledCard = !practiceRequest.HasValue && random.NextInt(5) == 0;
+            // Collect the entire closed batch even when this draw will ignore its verdict.
+            if (!fallback && ai != null && requests > 0 && ai.Begin(work)) return;
             ai?.Discard(work);
             HoldemDealerAiAssist.EditorLog("[AI 딜러] 최종 선택 → " + work.TargetDeal.Street + " 변경 없음 ("
-                + (fallback ? "이전 적용이 거절됨" : normalDeal ? "일반 덱 공개" : ai == null ? "씬에 로컬 LLM 없음"
+                + (fallback ? "이전 적용이 거절됨" : ai == null ? "씬에 로컬 LLM 없음"
                     : requests == 0 ? "딜러에게 한 말 없음" : "분석 시작 실패") + ")");
             coordinator.TryPostUnchanged(work);
         }
@@ -152,12 +160,12 @@ namespace Poker.Online
             if (!view.IsRevealPending) { revealSeenAt = -1; return; }
             if (revealSeenAt < 0 || view.HandId != revealHand || view.Street != revealStreet)
             {
-                revealHand = view.HandId; revealStreet = view.Street; revealSeenAt = clock.Elapsed.TotalSeconds;
+                revealHand = view.HandId; revealStreet = view.Street; revealSeenAt = now().TotalSeconds;
                 return;
             }
-            if (clock.Elapsed.TotalSeconds - revealSeenAt >= RevealHoldSeconds)
+            if (now().TotalSeconds - revealSeenAt >= RevealHoldSeconds)
             {
-                revealSeenAt = clock.Elapsed.TotalSeconds;
+                revealSeenAt = now().TotalSeconds;
                 host.ResumeAfterReveal(new HoldemRevealCommand(view.SessionId, view.HandId, Guid.NewGuid(),
                     view.SessionVersion, view.Street));
             }
@@ -166,12 +174,13 @@ namespace Poker.Online
         public bool IsAnalyzing => ai != null && ai.IsAnalyzing;
 
         public HoldemDealerSelection Select(HoldemDealerWork work, HoldemDealerInterpretationBatch interpretations)
-            => ai != null && ai.Owns(work) ? ai.Select(work, interpretations, practiceRequest) : HoldemDealerSelection.Unchanged();
+            => !keepShuffledCard && ai != null && ai.Owns(work)
+                ? ai.Select(work, interpretations, practiceRequest) : HoldemDealerSelection.Unchanged();
 
         public void Dispose()
         {
             if (disposed) return;
-            disposed = true; current = null; ai?.Dispose(); coordinator.Dispose(); random.Dispose();
+            disposed = true; current = null; ai?.Dispose(); coordinator.Dispose(); ownedRandom?.Dispose();
         }
     }
 }

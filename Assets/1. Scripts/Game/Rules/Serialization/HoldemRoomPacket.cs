@@ -260,7 +260,7 @@ namespace Poker.Application
         public bool canContinue, isOver, revealPending, dealPending, hasLegal, hasResult, canAccuseOnTurn;
         public bool finalConversationPending;
         public string dealWindowId;
-        public int dealStreet;
+        public int dealStreet, pendingBoardCount;
         public int[] board;
         public HoldemSeatPacket[] seats;
         public HoldemLegalPacket legal;
@@ -634,6 +634,7 @@ namespace Poker.Application
                 finalConversationPending = source.IsFinalConversationPending,
                 dealPending = source.IsDealPending, dealWindowId = source.PendingDeal?.WindowId.ToString("N") ?? "",
                 dealStreet = source.PendingDeal == null ? 0 : (int)source.PendingDeal.Street,
+                pendingBoardCount = source.PendingDeal?.CardCount ?? 0,
                 hasLegal = source.LegalActions != null, hasResult = source.Result != null,
                 canAccuseOnTurn = source.CanAccuseOnTurn,
                 board = Cards(source.BoardCount, source.GetBoardCard), seats = new HoldemSeatPacket[source.SeatCount],
