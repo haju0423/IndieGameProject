@@ -2,8 +2,8 @@ using UnityEngine;
 
 internal sealed class Play2TableAudio : MonoBehaviour
 {
-    private AudioSource source, music, showdownMusic;
-    private AudioClip chip, card, flip, turn, result, check, fold, caught, missed, shutter, showdownStart;
+    private AudioSource source, music, showdownMusic, showdownRush;
+    private AudioClip chip, card, flip, turn, result, check, fold, caught, missed, shutter, showdownStart, showdownRiver;
     private float lastCard = -1, lastFlip = -1, lastCheck = -1, lastFold = -1;
 
     private void Awake()
@@ -26,6 +26,8 @@ internal sealed class Play2TableAudio : MonoBehaviour
         showdownStart = Resources.Load<AudioClip>("TableAudio/ShowdownStart");
         music = CreateMusicSource("TableAudio/IGC/MountainVillage");
         showdownMusic = CreateMusicSource("TableAudio/ShowdownMusic");
+        showdownRush = CreateMusicSource("TableAudio/ShowdownRush");
+        showdownRiver = Resources.Load<AudioClip>("TableAudio/ShowdownRiver");
     }
 
     private float lastChip = -1f;
@@ -70,12 +72,26 @@ internal sealed class Play2TableAudio : MonoBehaviour
         Play(flip, .34f);
     }
 
-    internal void BeginShowdown() => Play(showdownStart, .75f);
+    internal void BeginShowdown()
+    {
+        Play(showdownStart, .75f);
+        // Both layers share a loop length and start in phase.
+        if (showdownMusic.clip == null || showdownRush.clip == null) return;
+        double at = AudioSettings.dspTime + .04;
+        showdownMusic.Stop();
+        showdownRush.Stop();
+        showdownMusic.PlayScheduled(at);
+        showdownRush.PlayScheduled(at);
+    }
 
-    internal void SetMusic(bool village, bool showdown)
+    internal void RiverImpact() => Play(showdownRiver, .68f);
+
+    internal void SetMusic(bool village, bool showdown, int revealedCards)
     {
         Fade(music, village && !showdown ? .16f : 0f);
-        Fade(showdownMusic, showdown ? .28f : 0f);
+        Fade(showdownMusic, showdown ? .40f : 0f, keepRunning: showdown);
+        float urgency = revealedCards >= 4 ? .46f : revealedCards >= 3 ? .31f : .18f;
+        Fade(showdownRush, showdown ? urgency : 0f, keepRunning: showdown);
     }
 
     private AudioSource CreateMusicSource(string resource)
@@ -89,12 +105,12 @@ internal sealed class Play2TableAudio : MonoBehaviour
         return track;
     }
 
-    private static void Fade(AudioSource track, float volume)
+    private static void Fade(AudioSource track, float volume, bool keepRunning = false)
     {
         if (track.clip == null) return;
-        if (volume > 0 && !track.isPlaying) track.Play();
+        if (!keepRunning && volume > 0 && !track.isPlaying) track.Play();
         track.volume = Mathf.MoveTowards(track.volume, volume, Time.unscaledDeltaTime * .46f);
-        if (volume == 0 && track.volume == 0 && track.isPlaying) track.Stop();
+        if (!keepRunning && volume == 0 && track.volume == 0 && track.isPlaying) track.Stop();
     }
 
     private void Play(AudioClip clip, float volume)

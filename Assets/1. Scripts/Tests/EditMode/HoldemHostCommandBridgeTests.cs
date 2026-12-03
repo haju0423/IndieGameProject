@@ -64,17 +64,98 @@ namespace Poker.Foundation.Tests
         [TearDown]
         public void TearDown() => bridge?.Dispose();
 
-        private void StartDealerRoom()
+        private void StartDealerRoom(int capacity = 2)
         {
             bridge.Dispose();
-            identities = new[] { new HoldemClientIdentity("Host"), new HoldemClientIdentity("Guest") };
+            identities = Enumerable.Range(0, capacity).Select(i => new HoldemClientIdentity("Player " + i)).ToArray();
+            connections = Enumerable.Range(0, capacity).Select(_ => Guid.NewGuid()).ToArray();
             bridge = new HoldemHostCommandBridge(identities[0], HoldemLlmTableDealer.CreateConfig(),
                 new SeatId(1), new StableRandom(), utterancePolicy: HoldemLlmTableDealer.CreateUtterancePolicy(),
-                seatCapacity: 2, chatEnabled: true);
-            for (int i = 0; i < 2; i++) { Admit(i); Ready(i); }
+                seatCapacity: capacity, chatEnabled: true);
+            for (int i = 0; i < capacity; i++) { Admit(i); Ready(i); }
             var start = Request(identities[0], "start");
             start.handId = Guid.NewGuid().ToString("N");
             AssertAccepted(bridge.Dispatch(connections[0], start));
+        }
+
+        [Test]
+        public void FourViewersReceiveContendersOnlyAfterTheLastAllInCall()
+        {
+            StartDealerRoom(4);
+            for (int i = 0; i < 4; i++)
+            {
+                var host = Read(0);
+                Assert.That(host.game.runoutHandsPublic, Is.False);
+                for (int viewer = 0; viewer < 4; viewer++)
+                    Assert.That(Read(viewer).game.seats.Count(seat => seat.visibleCards.Length == 2), Is.EqualTo(1));
+                int actor = host.game.currentSeat - 1;
+                var own = Read(actor);
+                Act(actor, i == 0 ? BettingActionKind.BetTo : BettingActionKind.Call,
+                    i == 0 ? own.game.legal.maximumTarget : 0);
+            }
+
+            for (int viewer = 0; viewer < 4; viewer++)
+            {
+                var locked = Read(viewer).game;
+                Assert.That(locked.runoutHandsPublic, Is.True);
+                Assert.That(locked.board, Is.Empty);
+                Assert.That(locked.seats.SelectMany(seat => seat.visibleCards).Distinct().Count(), Is.EqualTo(8));
+            }
+        }
+
+        [Test]
+        public void RabbitAndVoluntaryFoldedCardsLeaveBoardAndSettlementIntact()
+        {
+            StartDealerRoom(4);
+            var game = Read(0).game;
+            var originalCards = Enumerable.Range(0, 4).SelectMany(viewer => Read(viewer).game.seats[viewer].visibleCards).ToArray();
+            int first = game.currentSeat - 1;
+            Assert.That(Disclosure(first, "show-folded", 1).Response.accepted, Is.False);
+            Assert.That(Disclosure(first, "rabbit").Response.accepted, Is.False);
+            Act(first, BettingActionKind.Fold);
+            Assert.That(Disclosure(first, "show-folded", 3).Response.accepted, Is.False);
+            AssertAccepted(Disclosure(first, "show-folded", 2));
+            Assert.That(Disclosure(first, "show-folded", 1).Response.accepted, Is.False);
+            Assert.That(Read((first + 1) % 4).game.seats[first].shownFoldedCards, Is.EqualTo(new[] { -1, originalCards[2 * first + 1] }));
+            while (!Read(0).game.hasResult) Act(Read(0).game.currentSeat - 1, BettingActionKind.Fold);
+            var result = Read(0).game;
+            AssertAccepted(Disclosure(first, "show-folded", 3));
+            AssertAccepted(Disclosure(0, "rabbit"));
+            for (int viewer = 0; viewer < 4; viewer++)
+            {
+                var seen = Read(viewer).game;
+                Assert.That(seen.rabbitCards, Has.Length.EqualTo(5));
+                Assert.That(seen.rabbitCards.Intersect(originalCards), Is.Empty);
+                Assert.That(seen.rabbitCards, Is.EqualTo(Read(0).game.rabbitCards));
+                Assert.That(seen.board, Is.EqualTo(result.board));
+                Assert.That(seen.result.pot, Is.EqualTo(result.result.pot));
+                Assert.That(seen.seats[first].shownFoldedCards, Is.EqualTo(originalCards.Skip(first * 2).Take(2)));
+            }
+        }
+
+        private HoldemRoomPacket Read(int viewer)
+        {
+            Assert.That(bridge.TryCreateProjection(connections[viewer], out var packet), Is.True);
+            return packet;
+        }
+
+        private void Act(int actor, BettingActionKind action, long target = 0)
+        {
+            var own = Read(actor).game;
+            var cmd = Request(identities[actor], "act");
+            cmd.handId = own.handId;
+            cmd.version = own.version;
+            cmd.action = (int)action;
+            cmd.target = target;
+            AssertAccepted(bridge.Dispatch(connections[actor], cmd));
+        }
+
+        private HoldemHostDispatchResult Disclosure(int actor, string type, int sides = 0)
+        {
+            var cmd = Request(identities[actor], type);
+            cmd.handId = Read(actor).game.handId;
+            cmd.action = sides;
+            return bridge.Dispatch(connections[actor], cmd);
         }
 
         private void FinishOpeningBets()

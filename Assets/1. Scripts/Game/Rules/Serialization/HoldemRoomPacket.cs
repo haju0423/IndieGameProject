@@ -259,9 +259,10 @@ namespace Poker.Application
         public int street, settlementState, button, smallBlind, bigBlind, currentSeat, sessionWinner;
         public bool canContinue, isOver, revealPending, dealPending, hasLegal, hasResult, canAccuseOnTurn;
         public bool finalConversationPending;
+        public bool runoutHandsPublic;
         public string dealWindowId;
         public int dealStreet, pendingBoardCount;
-        public int[] board;
+        public int[] board, rabbitCards;
         public HoldemSeatPacket[] seats;
         public HoldemLegalPacket legal;
         public HoldemResultPacket result;
@@ -289,7 +290,7 @@ namespace Poker.Application
         public int finalPlace;
         public bool viewer, dealtIn, button, smallBlind, bigBlind, currentActor;
         public long stack, committed, streetContribution, awarded;
-        public int[] visibleCards, revealedBestCards;
+        public int[] visibleCards, revealedBestCards, shownFoldedCards;
     }
 
     [Serializable]
@@ -537,6 +538,10 @@ namespace Poker.Application
             if (source.Game != null)
             {
                 packet.game = Game(source.Game);
+                packet.game.rabbitCards = Cards(source.RabbitCards.Count, i => source.RabbitCards[i]);
+                foreach (var seat in packet.game.seats)
+                    if (seat.seat <= source.FoldedCards.Count && source.FoldedCards[seat.seat - 1] is int[] visible)
+                        seat.shownFoldedCards = (int[])visible.Clone();
                 packet.game.hasStreetActions = true;
                 packet.game.streetActions = new HoldemActionPacket[source.StreetActionCount];
                 for (int i = 0; i < source.StreetActionCount; i++) packet.game.streetActions[i] = Action(source.GetStreetAction(i));
@@ -631,7 +636,7 @@ namespace Poker.Application
                 button = source.ButtonSeat.Value, smallBlind = source.SmallBlindSeat.Value, bigBlind = source.BigBlindSeat.Value,
                 currentSeat = source.CurrentSeat?.Value ?? 0, sessionWinner = source.SessionWinnerSeat?.Value ?? 0,
                 canContinue = source.CanContinue, isOver = source.IsOver, revealPending = source.IsRevealPending,
-                finalConversationPending = source.IsFinalConversationPending,
+                finalConversationPending = source.IsFinalConversationPending, runoutHandsPublic = source.RunoutHandsPublic,
                 dealPending = source.IsDealPending, dealWindowId = source.PendingDeal?.WindowId.ToString("N") ?? "",
                 dealStreet = source.PendingDeal == null ? 0 : (int)source.PendingDeal.Street,
                 pendingBoardCount = source.PendingDeal?.CardCount ?? 0,

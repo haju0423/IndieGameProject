@@ -15,7 +15,6 @@ public sealed class Play2RoomSession : MonoBehaviour
     internal static Play2RoomSession Current { get; private set; }
 
     private readonly Guid[] previewSeats = new Guid[4];
-    private string practiceRunoutHand;
     private FusionClient online;
     private HoldemHostCommandBridge preview;
     private CryptographicRandomSource previewRandom;
@@ -106,7 +105,6 @@ public sealed class Play2RoomSession : MonoBehaviour
             previewDealer.Tick();
             if (preview.TryCreateProjection(previewSeats[0], out var packet, state?.revision ?? -1))
             {
-                ShowLockedPracticeHands(packet);
                 state = packet;
                 practiceConversation.Observe(packet);
             }
@@ -117,37 +115,6 @@ public sealed class Play2RoomSession : MonoBehaviour
         if ((sceneLoad == null || sceneLoad.isDone) && SceneManager.GetActiveScene().name != scene)
             sceneLoad = SceneManager.LoadSceneAsync(scene);
     }
-
-    private void ShowLockedPracticeHands(HoldemRoomPacket packet)
-    {
-        if (!packet.hasGame || packet.game.hasResult) return;
-        var game = packet.game;
-        if (practiceRunoutHand != game.handId)
-        {
-            if (!game.dealPending || game.currentSeat != 0 || game.board.Length >= 5) return;
-            int contenders = 0, active = 0;
-            foreach (var seat in game.seats)
-            {
-                if (!IsRunoutContender(seat)) continue;
-                contenders++;
-                if (seat.status == (int)HoldemSeatStatus.Active) active++;
-            }
-            if (contenders < 2 || active > 1) return;
-            practiceRunoutHand = game.handId;
-        }
-
-        // Local presentation only. No opponent hand is published while betting can still resume.
-        foreach (var seat in game.seats)
-        {
-            if (!IsRunoutContender(seat) || seat.viewer) continue;
-            if (!preview.TryCreateProjection(previewSeats[seat.seat - 1], out var own)) continue;
-            var visible = Array.Find(own.game.seats, candidate => candidate.viewer)?.visibleCards;
-            if (visible?.Length == 2) seat.visibleCards = visible;
-        }
-    }
-
-    private static bool IsRunoutContender(HoldemSeatPacket seat) => seat.dealtIn
-        && (seat.status == (int)HoldemSeatStatus.Active || seat.status == (int)HoldemSeatStatus.AllIn);
 
     internal void ToggleReady()
     {
