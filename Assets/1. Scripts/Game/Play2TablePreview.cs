@@ -395,7 +395,7 @@ public sealed class Play2TablePreview : MonoBehaviour
             float fit = Camera.HorizontalToVerticalFieldOfView(62f, seatCamera.aspect);
             seatCamera.fieldOfView = Mathf.Lerp(seatCamera.fieldOfView, Mathf.Max(46f, fit), blend);
         }
-        Vector3 farEdge = FeltFacing * new Vector3(.28f, DeckRest.y, .27f);
+        Vector3 farEdge = FeltFacing * new Vector3(-.28f, DeckRest.y, .27f);
         deck.localPosition = Vector3.Lerp(DeckRest, farEdge, blend);
         for (int i = 0; i < grips.Length; i++)
         {

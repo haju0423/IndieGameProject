@@ -187,7 +187,7 @@ internal sealed partial class Play2TableHud
         showdownIntro = intro.gameObject.AddComponent<CanvasGroup>();
         showdownIntro.blocksRaycasts = showdownIntro.interactable = false;
         intro.gameObject.SetActive(false);
-        showdownCaption = Play2HudArt.Plate("Showdown Caption", root, new Vector2(0, 100), new Vector2(280, 66), "PlayingBadge");
+        showdownCaption = Play2HudArt.Plate("Showdown Caption", root, new Vector2(0, 49), new Vector2(280, 66), "PlayingBadge");
         showdownCaption.anchorMin = showdownCaption.anchorMax = new Vector2(.5f, 0);
         showdownTitle = Play2UGui.Text("Showdown Title", showdownCaption, "", new Vector2(0, 10), new Vector2(260, 35),
             37, Play2UGui.Gold, font, style: FontStyles.Bold);
