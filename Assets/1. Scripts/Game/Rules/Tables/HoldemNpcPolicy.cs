@@ -42,6 +42,20 @@ namespace Poker.Application
             if (legal == null) throw new InvalidOperationException("The opponent is not the current actor.");
             double equity = EstimateEquity(view, random, samples);
             double odds = legal.CanCall ? legal.CallAmount / ((double)view.PotAmount + legal.CallAmount) : 0;
+            if (legal.CanCall && legal.CanFold && FacingShove(view))
+            {
+                double risk = legal.CallAmount / (double)view.OwnStack;
+                // Chips above our total stake belong to other pots and cannot justify our call.
+                double cap = (double)view.OwnCommitted + legal.CallAmount;
+                double contested = 0;
+                for (int i = 0; i < view.SeatCount; i++) contested += Math.Min(view.GetSeatAt(i).Committed, cap);
+                odds = legal.CallAmount / (contested + legal.CallAmount);
+                if (risk > .15)
+                {
+                    double premium = (.06 + valueEdge * .60) * Math.Min(1, (risk - .15) / .60);
+                    return equity >= odds + premium ? BettingAction.Call() : BettingAction.Fold();
+                }
+            }
             int roll = Next(random, 100);
             int contenders = CountOpponents(view) + 1;
             bool facingLargeRaise = legal.CanCall && view.OwnStreetContribution > 0 && odds >= .25;
@@ -116,6 +130,22 @@ namespace Poker.Application
                 if (!seat.IsViewer && seat.WasDealtIn && seat.Status != HoldemSeatStatus.Folded) count++;
             }
             return count;
+        }
+
+        private static bool FacingShove(HoldemSnapshot view)
+        {
+            long highest = 0;
+            bool shove = false;
+            for (int i = 0; i < view.SeatCount; i++)
+            {
+                var seat = view.GetSeatAt(i);
+                if (seat.IsViewer || !seat.WasDealtIn || seat.Status == HoldemSeatStatus.Folded
+                    || seat.StreetContribution < highest) continue;
+                if (seat.StreetContribution > highest) shove = false;
+                highest = seat.StreetContribution;
+                shove |= seat.Status == HoldemSeatStatus.AllIn;
+            }
+            return highest > 0 && shove;
         }
 
         private static int Next(IRandomSource random, int bound)

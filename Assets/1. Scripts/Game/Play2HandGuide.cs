@@ -157,10 +157,10 @@ internal sealed class Play2HandGuide
         if (IsOpen) overlay.SetAsLastSibling();
     }
 
-    internal void Present(HoldemRoomPacket packet, bool dealing, bool portrait = false)
+    internal void Present(HoldemRoomPacket packet, bool dealing, bool portrait = false, int[] shownBoard = null)
     {
         var game = packet.game;
-        panel.gameObject.SetActive(!portrait && !(dealing && game.board.Length == 0 && !game.hasResult));
+        panel.gameObject.SetActive(!portrait && !(shownBoard == null && dealing && game.board.Length == 0 && !game.hasResult));
         if (handId != game.handId)
         {
             handId = game.handId;
@@ -177,7 +177,7 @@ internal sealed class Play2HandGuide
             holeCards = board = Array.Empty<int>();
             return;
         }
-        if (dealing) return;
+        if (dealing && shownBoard == null) return;
         var myCards = viewer?.dealtIn == true ? viewer.visibleCards : null;
         if (myCards?.Length != 2)
         {
@@ -186,9 +186,10 @@ internal sealed class Play2HandGuide
             holeCards = board = Array.Empty<int>();
             return;
         }
-        if (holeCards.SequenceEqual(myCards) && board.SequenceEqual(game.board)) return;
+        var visible = shownBoard ?? game.board;
+        if (holeCards.SequenceEqual(myCards) && board.SequenceEqual(visible)) return;
         holeCards = myCards;
-        board = game.board;
+        board = visible;
 
         if (board.Length >= 3)
         {
@@ -202,13 +203,28 @@ internal sealed class Play2HandGuide
             return;
         }
 
-        var groups = myCards.Concat(board).Select(PokerCard.FromId).GroupBy(card => (int)card.Rank)
+        var (partialIndex, primary, secondary) = PartialRank(myCards, board);
+        ShowRank(partialIndex, RankName(partialIndex, primary, secondary),
+            $"현재 보이는 카드 {myCards.Length + board.Length}장");
+    }
+
+    internal static string VisibleRank(int[] holes, int[] visibleBoard)
+    {
+        if (visibleBoard.Length >= 3)
+            return Play2SettlementSummary.HandName(HoldemBestHand.EvaluateValue(
+                visibleBoard.Select(PokerCard.FromId).ToArray(), holes.Select(PokerCard.FromId).ToArray()));
+        var (index, primary, secondary) = PartialRank(holes, visibleBoard);
+        return RankName(index, primary, secondary);
+    }
+
+    private static (int index, int primary, int secondary) PartialRank(int[] holes, int[] visibleBoard)
+    {
+        var groups = holes.Concat(visibleBoard).Select(PokerCard.FromId).GroupBy(card => (int)card.Rank)
             .OrderByDescending(group => group.Count()).ThenByDescending(group => group.Key).ToArray();
         int count = groups[0].Count();
         bool twoPairs = count == 2 && groups.Length > 1 && groups[1].Count() == 2;
         int partialIndex = count == 4 ? 2 : count == 3 ? 6 : twoPairs ? 7 : count == 2 ? 8 : 9;
-        ShowRank(partialIndex, RankName(partialIndex, groups[0].Key, twoPairs ? groups[1].Key : 0),
-            $"현재 보이는 카드 {myCards.Length + board.Length}장");
+        return (partialIndex, groups[0].Key, twoPairs ? groups[1].Key : 0);
     }
 
     private void ShowRank(int index, string label, string detail)

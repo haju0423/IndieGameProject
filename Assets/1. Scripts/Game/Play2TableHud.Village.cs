@@ -279,8 +279,12 @@ internal sealed partial class Play2TableHud
         Play2HudArt.Apply(body.GetComponent<Image>(), village ? "MarketPanel" : "PinePanel");
         foreach (var button in body.GetComponentsInChildren<Button>(true))
         {
-            if (button.name.StartsWith("Target ") || button.name == "Previous" || button.name == "Next"
-                || button.name == "Confirm Accusation" || button.name == "취소") continue;
+            if (button.name.StartsWith("Target ") || button.name == "Previous" || button.name == "Next") continue;
+            if (button.name == "Confirm Accusation" || button.name == "취소")
+            {
+                button.GetComponentInChildren<TMP_Text>(true).color = Play2UGui.Hex("FFF4D5");
+                continue;
+            }
             Play2HudArt.Apply((Image)button.targetGraphic, button.name == "Commit"
                 ? village ? "MarketPrimary" : "GoldButton"
                 : village ? "MarketButton" : button.name == "Cancel Bet" ? "HeaderBadge" : "ActionRow");

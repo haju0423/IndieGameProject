@@ -30,7 +30,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private VerticalLayoutGroup chatLayout;
     private bool village;
     private Graphic originalPanel;
-    private RectTransform marketDock, marketPanel;
+    private RectTransform marketDock, marketPanel, composer;
+    private Image composerSurface;
     private Image inputBackground;
     private Button chatTab;
     private readonly List<(RectTransform root, TMP_Text speaker, TMP_Text text, int seat)> rows = new();
@@ -52,13 +53,16 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private bool canRequest;
     private bool deliveryUnconfirmed;
     private float dealerReceiptUntil;
+    private string dealerFeedback, requestHand, requestText;
+    private int requestBoardCount;
     private string practiceGraceWindow;
     private float practiceGraceUntil;
     private float savedChatOffset;
     private int visibleRecords = -1;
     private readonly List<(int street, int accuser, int target, bool caught)> verdicts = new();
     internal TMPro.TMP_FontAsset Font => messages.font;
-    internal bool IsTyping => panel.activeInHierarchy && (input.isFocused || requestedEditFrame == Time.frameCount);
+    internal bool IsTyping => panel.activeInHierarchy && pendingId == null
+        && (input.isFocused || requestedEditFrame == Time.frameCount);
 
     internal bool WaitingForSpectatorRequest()
     {
@@ -90,12 +94,12 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         openChat = new InputAction("Open table chat", InputActionType.Button);
         openChat.AddBinding("<Keyboard>/enter");
         openChat.AddBinding("<Keyboard>/numpadEnter");
-        openChat.performed += _ => focusRequested = panel.activeInHierarchy && input.interactable && !input.isFocused;
+        openChat.performed += _ => focusRequested = panel.activeInHierarchy && input.interactable
+            && pendingId == null && !input.isFocused;
         openChat.Enable();
         send.onClick.AddListener(Send);
         input.onSelect.AddListener(_ =>
         {
-            if (recordsOpen) ToggleHistory();
             requestedEditFrame = Time.frameCount;
         });
         input.onDeselect.AddListener(_ =>
@@ -111,8 +115,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         dealer.onValueChanged.AddListener(_ =>
         {
             RefreshComposer();
-            // Move keyboard input to the draft before Enter can submit the selected toggle again.
-            focusRequested = input.interactable;
+            if (!recordsOpen && pendingId == null) input.ActivateInputField();
         });
         input.onValueChanged.AddListener(_ =>
         {
@@ -220,9 +223,24 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         scroll.verticalScrollbar = bar;
         scroll.verticalScrollbarVisibility = UnityEngine.UI.ScrollRect.ScrollbarVisibility.AutoHide;
 
+        composer = Play2HudArt.Plate("Chat Composer", panelRect, Vector2.zero, Vector2.zero, "MarketMoss");
+        composer.anchorMin = Vector2.zero;
+        composer.anchorMax = Vector2.right;
+        composer.offsetMin = new Vector2(0, 0);
+        composer.offsetMax = new Vector2(0, 101);
+        composerSurface = composer.GetComponent<Image>();
+        var composerEdge = Play2UGui.Panel("Composer Edge", composer, Vector2.zero, Vector2.zero, Play2UGui.Hex("F5B96C80"));
+        composerEdge.anchorMin = Vector2.up;
+        composerEdge.anchorMax = Vector2.one;
+        composerEdge.offsetMin = new Vector2(12, -1);
+        composerEdge.offsetMax = new Vector2(-12, 0);
+
         var inputRect = (RectTransform)input.transform;
-        inputRect.offsetMin = new Vector2(10, 12);
-        inputRect.offsetMax = new Vector2(-81, 46);
+        inputRect.SetParent(composer, false);
+        inputRect.anchorMin = Vector2.zero;
+        inputRect.anchorMax = Vector2.right;
+        inputRect.offsetMin = new Vector2(12, 12);
+        inputRect.offsetMax = new Vector2(-88, 53);
         if (input.targetGraphic != null)
             input.targetGraphic = inputBackground = Play2HudArt.Skin(input.targetGraphic, "PlayingInput");
         input.textComponent.color = ChatText;
@@ -237,24 +255,32 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         inputFocus.effectColor = Play2UGui.Gold;
         inputFocus.effectDistance = new Vector2(1, 1);
         var dealerRect = (RectTransform)dealer.transform;
+        dealerRect.SetParent(composer, false);
         dealerRect.anchorMin = dealerRect.anchorMax = dealerRect.pivot = Vector2.zero;
-        dealerRect.anchoredPosition = new Vector2(11, 51);
-        dealerRect.sizeDelta = new Vector2(123, 34);
+        dealerRect.anchoredPosition = new Vector2(12, 61);
+        dealerRect.sizeDelta = new Vector2(111, 29);
         foreach (Transform child in dealerRect) child.gameObject.SetActive(false);
         dealer.graphic = null;
         dealer.transition = UnityEngine.UI.Selectable.Transition.None;
+        dealer.navigation = new Navigation { mode = Navigation.Mode.None };
         dealerBackground = Play2UGui.Image(Play2UGui.Fill("Request Mode", dealerRect), Play2UGui.PineInset, true);
         dealer.targetGraphic = dealerBackground;
-        dealerLabel = Play2UGui.Text("Request Label", dealerRect, "딜러 요청", Vector2.zero, new Vector2(115, 30),
-            16, ChatText, Font, style: FontStyles.Bold);
-        requestHint = Play2UGui.Text("Request Hint", panelRect, "", new Vector2(238, 67), new Vector2(188, 31),
-            13, Play2UGui.Gold, Font, TextAlignmentOptions.MidlineLeft);
-        requestHint.rectTransform.anchorMin = requestHint.rectTransform.anchorMax = Vector2.zero;
-        Play2HudArt.Fit((TextMeshProUGUI)requestHint, 11);
+        dealerLabel = Play2UGui.Text("Request Label", dealerRect, "딜러 요청", Vector2.zero, new Vector2(103, 27),
+            14, ChatText, Font, style: FontStyles.Bold);
+        requestHint = Play2UGui.Text("Request Hint", composer, "", Vector2.zero, Vector2.zero,
+            13, ChatText, Font, TextAlignmentOptions.MidlineLeft);
+        requestHint.textWrappingMode = TextWrappingModes.NoWrap;
+        requestHint.overflowMode = TextOverflowModes.Ellipsis;
+        var hintRect = requestHint.rectTransform;
+        hintRect.anchorMin = Vector2.zero;
+        hintRect.anchorMax = Vector2.right;
+        hintRect.offsetMin = new Vector2(131, 61);
+        hintRect.offsetMax = new Vector2(-12, 90);
         var sendRect = (RectTransform)send.transform;
+        sendRect.SetParent(composer, false);
         sendRect.anchorMin = sendRect.anchorMax = sendRect.pivot = Vector2.right;
-        sendRect.anchoredPosition = new Vector2(-8, 12);
-        sendRect.sizeDelta = new Vector2(69, 34);
+        sendRect.anchoredPosition = new Vector2(-12, 12f);
+        sendRect.sizeDelta = new Vector2(68, 41);
         send.targetGraphic = Play2HudArt.Skin(send.targetGraphic, "PlayingSend");
         sendLabel = send.GetComponentInChildren<TMP_Text>();
         sendLabel.font = Font;
@@ -277,7 +303,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     {
         if (!focusRequested) return false;
         focusRequested = false;
-        if (!panel.activeInHierarchy || !input.interactable) return false;
+        if (!panel.activeInHierarchy || !input.interactable || pendingId != null) return false;
         if (recordsOpen) ToggleHistory();
         input.Select();
         input.ActivateInputField();
@@ -344,11 +370,34 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     {
         UpdateUnread();
         if (composing != IsTyping) SetComposing(IsTyping);
+        UpdateRequestResult();
         if (dealerReceiptUntil > 0 && Time.unscaledTime >= dealerReceiptUntil)
         {
             dealerReceiptUntil = 0;
             RefreshComposer();
         }
+    }
+
+    private void UpdateRequestResult()
+    {
+        if (requestHand == null || packet?.hasGame != true || table.IsDealing) return;
+        var game = packet.game;
+        if (requestHand == game.handId && game.board.Length <= requestBoardCount && !game.hasResult) return;
+        if (requestHand == game.handId && game.board.Length > requestBoardCount)
+        {
+            bool changed = packet.dealerSelections?.Any(selection => selection.handId == requestHand
+                && selection.speaker == packet.viewerSeat && selection.text == requestText
+                && selection.cardChanged && selection.boardIndex >= requestBoardCount) == true;
+            ShowDealerFeedback(changed ? "내 요청 채택" : "이번 공개는 변경 없음");
+        }
+        requestHand = requestText = null;
+    }
+
+    private void ShowDealerFeedback(string feedback)
+    {
+        dealerFeedback = feedback;
+        dealerReceiptUntil = Time.unscaledTime + 4f;
+        RefreshComposer();
     }
 
     internal bool CaptureTableInput()
@@ -385,7 +434,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         chatLayout.spacing = RowSpacing;
         sendLabel.color = village ? Play2HudArt.MarketLightText : ChatText;
         unreadLabel.color = village ? Play2HudArt.MarketLightText : Play2UGui.Gold;
-        requestHint.color = village ? Play2HudArt.MarketInk : Play2UGui.Gold;
+        Play2HudArt.Apply(composerSurface, village ? "MarketMoss" : "PinePanel");
         unreadButton.targetGraphic.color = village ? Play2UGui.Hex("466C4C") : Play2UGui.PineInset;
         var history = (RectTransform)historyLabel.transform.parent;
         history.anchorMin = history.anchorMax = new Vector2(village ? 0 : .5f, 1);
@@ -398,7 +447,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         input.textComponent.color = village ? Play2HudArt.MarketInk : ChatText;
         if (input.placeholder is TMP_Text placeholder)
             placeholder.color = village ? Play2HudArt.MarketMuted : Play2UGui.Hex("ABAFA1");
-        inputFocus.effectColor = village ? Play2HudArt.MarketEdge : Play2UGui.Gold;
+        inputFocus.effectColor = dealer.isOn ? Play2UGui.Hex("F5B96C")
+            : village ? Play2HudArt.MarketEdge : Play2UGui.Gold;
         var colors = send.colors;
         colors.disabledColor = village ? Color.white : new Color(.74f, .75f, .70f, 1f);
         send.colors = colors;
@@ -438,16 +488,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         panelRect.anchorMax = Vector2.up;
         panelRect.offsetMin = village ? new Vector2(12, 12) : Vector2.zero;
         panelRect.offsetMax = village ? new Vector2(DockWidth - 12, -Play2TableHud.VillageBarHeight - 12) : new Vector2(DockWidth, 0);
-        scrollRect.offsetMin = new Vector2(village ? 8 : 12, village ? 86 : 87);
+        scrollRect.offsetMin = new Vector2(village ? 8 : 12, 108);
         scrollRect.offsetMax = new Vector2(village ? -13 : -23, -42);
-        var dealerRect = (RectTransform)dealer.transform;
-        dealerRect.sizeDelta = new Vector2(village ? 92 : 123, 34);
-        dealerLabel.rectTransform.sizeDelta = new Vector2(village ? 86 : 115, 30);
-        var hint = requestHint.rectTransform;
-        hint.anchorMin = Vector2.zero;
-        hint.anchorMax = Vector2.right;
-        hint.offsetMin = new Vector2(village ? 111 : 142, 51.5f);
-        hint.offsetMax = new Vector2(-12, 82.5f);
         SetComposing(composing);
         scrollbarRail.gameObject.SetActive(true);
     }
@@ -484,6 +526,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             shownUnread = 0;
             pendingId = pendingText = null;
             dealerReceiptUntil = 0;
+            requestHand = requestText = null;
             visibleRecords = -1;
             foreach (var row in rows) row.root.gameObject.SetActive(false);
             input.SetTextWithoutNotify("");
@@ -492,7 +535,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             return;
         }
 
-        canRequest = !roomSession.PracticeDealerMissing && !packet.game.hasResult && !packet.paused && packet.hasOwnUtterances && packet.ownUtterances.canSubmit
+        canRequest = !packet.game.hasResult && !packet.paused && packet.hasOwnUtterances && packet.ownUtterances.canSubmit
             && (packet.ownUtterances.unlimitedMessages || packet.ownUtterances.remaining > 0)
             && packet.game.street < (int)HoldemStreet.River;
         input.characterLimit = packet.chat.maximumTextLength;
@@ -588,8 +631,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         layout.padding.left = village ? 8 : 0;
         layout.padding.right = village ? 8 : 0;
         Play2HudArt.Apply(surface, "MarketPaper");
-        if (!village) surface.color = Color.clear;
         bool own = row.seat > 0 && row.seat == packet?.viewerSeat;
+        surface.color = village ? Play2UGui.Hex(own ? "FBECC9" : "FFF9E6") : Color.clear;
         row.speaker.color = village
             ? own ? Play2HudArt.MarketBrown : Play2HudArt.MarketInk
             : own ? Play2UGui.Gold : GuestText;
@@ -655,16 +698,27 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         if (response.id != pendingId || pendingId == null) return;
         if (response.accepted)
         {
+            if (response.hasUtteranceReceipt && response.utteranceError == "None" && packet?.hasGame == true)
+            {
+                requestHand = packet.game.handId;
+                requestText = pendingText.Trim();
+                requestBoardCount = packet.game.board.Length;
+                dealerFeedback = "요청 접수, 공개 대기";
+                dealerReceiptUntil = Time.unscaledTime + 4f;
+            }
+            else if (response.hasUtteranceReceipt)
+            {
+                dealerFeedback = "요청 종료, 채팅만 전송됨";
+                dealerReceiptUntil = Time.unscaledTime + 4f;
+            }
             input.SetTextWithoutNotify("");
             dealer.SetIsOnWithoutNotify(false);
-            if (response.hasUtteranceReceipt && response.utteranceError == "None")
-                dealerReceiptUntil = Time.unscaledTime + 3f;
         }
         pendingId = pendingText = null;
         deliveryUnconfirmed = false;
         RefreshComposer();
         if (!recordsOpen && EventSystem.current?.currentSelectedGameObject == input.gameObject)
-            input.ActivateInputField();
+            focusRequested = true;
     }
 
     private void RefreshComposer()
@@ -681,16 +735,19 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             send.targetGraphic.color = village
                 ? send.interactable ? Play2UGui.Hex("386044") : Play2UGui.Hex("D7CCA9")
                 : send.interactable ? Play2UGui.Hex("3F6657") : Play2UGui.Hex("354543");
-        requestHint.text = pending ? "서버 응답을 기다리는 중"
-            : expired ? "요청 종료. 버튼을 끄면 대화로 전송"
-            : deliveryUnconfirmed ? "전송 여부를 대화에서 확인해 주세요"
-            : dealer.isOn ? "이번 문장을 딜러에게도 전달"
-            : dealerReceiptUntil > 0 && string.IsNullOrEmpty(input.text) ? "딜러에게 전달했어요"
-            : !canRequest ? "테이블 대화는 계속할 수 있어요" : "문장은 모두에게 보여요";
-        bool missing = roomSession.PracticeDealerMissing;
+        requestHint.color = dealer.isOn ? Play2UGui.Hex("FFE0A2") : Play2UGui.Hex("E9EBD7");
+        requestHint.text = pending ? "전송 확인 중"
+            : expired ? "요청을 끄면 일반 채팅"
+            : deliveryUnconfirmed ? "대화에서 전송 확인"
+            : dealer.isOn ? "공개 채팅에도 표시"
+            : dealerReceiptUntil > 0 ? dealerFeedback
+            : canRequest ? "단계당 한 번" : "일반 채팅 가능";
+        if (input.placeholder is TMP_Text placeholder)
+            placeholder.text = dealer.isOn ? "예: 8 한 장만" : "Enter로 대화하기";
         bool finished = packet?.game != null && (packet.game.hasResult || packet.game.street >= (int)HoldemStreet.River);
-        string unavailable = missing ? "딜러 없음" : finished ? "요청 종료" : "요청 대기";
-        dealerLabel.text = dealer.isOn ? "요청 켜짐" : canRequest ? "딜러 요청" : unavailable;
+        dealerLabel.text = dealer.isOn ? "딜러 요청 켜짐" : canRequest ? "딜러 요청" : finished ? "요청 종료" : "요청 대기";
+        inputFocus.effectColor = dealer.isOn ? Play2UGui.Hex("F5B96C")
+            : village ? Play2HudArt.MarketEdge : Play2UGui.Gold;
         if (village)
         {
             Play2HudArt.Apply(dealerBackground, dealer.isOn ? "MarketPrimary" : canRequest ? "MarketButton" : "MarketSeat");

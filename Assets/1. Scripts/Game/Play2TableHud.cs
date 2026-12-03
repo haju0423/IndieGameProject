@@ -29,7 +29,7 @@ internal sealed partial class Play2TableHud
     private Play2MatchFinale.Beat lastFinale;
     private readonly TextMeshProUGUI showdownTitle, showdownDetail;
     private Play2TablePreview.ShowdownBeat lastBeat;
-    private int lastAwardIndex, lastRevealingSeat;
+    private int lastAwardIndex, lastRevealingSeat, lastRunoutBoard, lastRunoutHands;
     private readonly Play2InGameSettings settings;
     private readonly TextMeshProUGUI[] seatLabels = new TextMeshProUGUI[4], seatStacks = new TextMeshProUGUI[4];
     private readonly UnityEngine.UI.Image[] actionRows = new UnityEngine.UI.Image[4];
@@ -244,6 +244,10 @@ internal sealed partial class Play2TableHud
         bool dealing = table.IsDealing;
         var beat = table.Showdown;
         bool showingHands = beat == Play2TablePreview.ShowdownBeat.Reveal;
+        bool showingRunout = table.PracticeRunout
+            && (!value.game.hasResult || beat == Play2TablePreview.ShowdownBeat.Waiting);
+        int runoutBoard = showingRunout ? table.VisibleBoardCount : -1;
+        int runoutHands = showingRunout ? table.RunoutHandsMask : 0;
         bool showingAwards = beat == Play2TablePreview.ShowdownBeat.Award;
         bool beforeAward = showingHands || beat == Play2TablePreview.ShowdownBeat.Waiting;
         bool actionPending = table.ActionPending;
@@ -275,6 +279,7 @@ internal sealed partial class Play2TableHud
         if (!themeChanged && ReferenceEquals(packet, value) && lastStatus == status && wasDealing == dealing
             && wasSettlementReady == settlementReady && wasWaitingToReveal == table.WaitingToReveal && wasActionPending == actionPending && lastBeat == beat
             && lastFinale == finale && lastAwardIndex == table.AwardIndex && lastRevealingSeat == table.RevealingSeat
+            && lastRunoutBoard == runoutBoard && lastRunoutHands == runoutHands
             && (!portrait || Mathf.Approximately(photoWidth, root.rect.width))) return;
         themeChanged = false;
         bool awaitingWinner = beforeAward || (value.game.hasResult && !settlementReady && beat == Play2TablePreview.ShowdownBeat.None);
@@ -294,6 +299,8 @@ internal sealed partial class Play2TableHud
         lastBeat = beat;
         lastAwardIndex = table.AwardIndex;
         lastRevealingSeat = table.RevealingSeat;
+        lastRunoutBoard = runoutBoard;
+        lastRunoutHands = runoutHands;
         wasDealing = dealing;
         wasWaitingToReveal = table.WaitingToReveal;
         wasSettlementReady = settlementReady;
@@ -312,11 +319,19 @@ internal sealed partial class Play2TableHud
             photoQuote.text = $"{DisplayName(selectionForPhoto.speaker)}  “{Brief(selectionForPhoto.text, 64)}”\n{selectionForPhoto.boardIndex + 1}번째 공용 카드  →  {Play2HandGuide.CardText(Poker.Foundation.Card.FromId(selectionForPhoto.card))}";
         if (portrait)
         {
+            var winner = game.seats.FirstOrDefault(seat => seat.seat == game.sessionWinner);
             champion.text = $"최종 우승   {Name(game.sessionWinner)}";
+            if (winner != null) champion.text += $"   최종 보유 {winner.stack}칩";
             LayoutFinalPlaces(game);
         }
-        showdownCaption.gameObject.SetActive(showingHands || showingAwards);
-        if (showingHands)
+        var shownBoard = showingRunout ? game.board.Take(runoutBoard).ToArray() : null;
+        showdownCaption.gameObject.SetActive(showingRunout || showingHands || showingAwards);
+        if (showingRunout)
+        {
+            showdownTitle.text = "올인 쇼다운";
+            showdownDetail.text = runoutBoard == 0 ? "손패 공개" : $"공용 카드 {runoutBoard} / 5장";
+        }
+        else if (showingHands)
         {
             showdownTitle.text = "쇼다운";
             var revealing = game.seats.FirstOrDefault(seat => seat.seat == table.RevealingSeat);
@@ -375,6 +390,8 @@ internal sealed partial class Play2TableHud
                 var valueOfHand = HandEvaluator.Evaluate(seat.revealedBestCards.Select(Poker.Foundation.Card.FromId).ToArray());
                 seatStates[i].text = Play2SettlementSummary.HandName(valueOfHand);
             }
+            if (showingRunout && !seat.viewer && table.IsRunoutHandShown(seat.seat) && seat.visibleCards?.Length == 2)
+                seatStates[i].text = Play2HandGuide.VisibleRank(seat.visibleCards, shownBoard);
             bool won = game.hasResult && displayedAward > 0;
             if (won)
             {
@@ -406,7 +423,7 @@ internal sealed partial class Play2TableHud
         }
         potAndAnte.text = paidTotal == 0 ? $"팟  {game.pot}칩"
             : paidTotal < game.pot ? $"남은 팟  {game.pot - paidTotal}칩"
-            : village ? $"{paidTotal}칩 지급" : $"지급 완료  {paidTotal}칩";
+            : $"이번 판 +{paidTotal}칩";
         bool wasActing = acting;
         acting = game.hasLegal && game.currentSeat == packet.viewerSeat && !packet.paused
             && !game.hasResult && !game.dealPending && !game.revealPending && !dealing && !actionPending;
@@ -431,13 +448,14 @@ internal sealed partial class Play2TableHud
             suspectIndex = 0;
             UpdateSuspect();
         }
-        handGuide.Present(packet, dealing, group);
+        handGuide.Present(packet, dealing, group, shownBoard);
         handGuide.PresentWallet(myShownStack, myStatus);
         accusationHand.text = handGuide.CurrentRank;
         if (settlementReady && (finale == Play2MatchFinale.Beat.None || portrait)) settlementCard.Present(packet, settlement, table.IsHost, table.IsPractice, table.WatchingPractice, actionPending, DisplayName);
         else settlementCard.Hide();
         turn.text = packet.paused ? "연결 대기 중" : table.WaitingToReveal ? "칩 모으는 중"
-            : game.dealPending || game.revealPending || dealing && game.board.Length > 0 ? "카드 공개 중"
+            : game.dealPending ? "딜러가 카드 준비 중"
+            : game.revealPending || dealing && game.board.Length > 0 ? "카드 공개 중"
             : dealing ? "손패 배분 중" : "처리 중";
         turn.color = Play2UGui.Cream;
         turn.gameObject.SetActive(packet.paused || dealing || !game.hasResult && (game.dealPending || game.revealPending || actionPending));

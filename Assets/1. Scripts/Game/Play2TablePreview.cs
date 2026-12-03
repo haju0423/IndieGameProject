@@ -27,6 +27,21 @@ public sealed class Play2TablePreview : MonoBehaviour
     private float beatUntil;
     private int[] revealOrder = Array.Empty<int>();
     private int openedHands;
+    private bool practiceRunout;
+    private int shownRunoutSeats;
+    private float runoutBoardAfter;
+    internal bool PracticeRunout => practiceRunout;
+    internal int RunoutHandsMask => shownRunoutSeats;
+    internal bool IsRunoutHandShown(int seat) => (shownRunoutSeats & (1 << seat)) != 0;
+    internal int VisibleBoardCount
+    {
+        get
+        {
+            int count = 0;
+            while (count < boardCards.Length && boardCards[count] != null) count++;
+            return count;
+        }
+    }
     internal int RevealingSeat => Showdown == ShowdownBeat.Reveal && openedHands > 0 ? revealOrder[openedHands - 1] : 0;
     internal bool IsHandShown(int seat)
     {
@@ -389,7 +404,7 @@ public sealed class Play2TablePreview : MonoBehaviour
             beatUntil = Time.unscaledTime + ShowdownLeadIn;
             awards = Play2SettlementSummary.ShowdownAwards(game);
             revealOrder = Play2SettlementSummary.RevealOrder(packet);
-            openedHands = sameHand ? 0 : revealOrder.Length;
+            openedHands = sameHand && !practiceRunout ? 0 : revealOrder.Length;
             AwardIndex = 0;
         }
         atmosphere.Present(packet, Showdown, RevealingSeat, HighlightSeats);
@@ -434,6 +449,17 @@ public sealed class Play2TablePreview : MonoBehaviour
             else if (revealed) grips[player].Reveal(seat.visibleCards[0], seat.visibleCards[1], false);
             else animationUntil = Mathf.Max(animationUntil, Time.time + delay + Play2CardGrip.Duration(gap, showFaces && game.board.Length == 0 && !game.hasResult));
         }
+        if (IsPractice && !practiceRunout && !game.hasResult && game.dealPending)
+        {
+            var exposed = seatsInHand.Where(Play2SettlementSummary.HasShowdownCards)
+                .OrderBy(seat => (seat.seat - viewer + players.Length) % players.Length).ToArray();
+            if (exposed.Length >= 2)
+            {
+                practiceRunout = true;
+                runoutBoardAfter = Time.unscaledTime + .8f + (exposed.Length - 1) * .32f;
+                StartCoroutine(RevealPracticeRunout(exposed));
+            }
+        }
         ScheduleBoardCards(game.board.Length, sameHand);
         if (game.dealPending)
             ScheduleBoardCards(Mathf.Min(boardCards.Length, game.board.Length + game.pendingBoardCount), true);
@@ -453,6 +479,13 @@ public sealed class Play2TablePreview : MonoBehaviour
                     return;
                 }
                 if (Time.unscaledTime < beatUntil) return;
+                if (practiceRunout)
+                {
+                    Showdown = ShowdownBeat.Award;
+                    beatUntil = Time.unscaledTime + 1.6f;
+                    ShowAwardWinners();
+                    break;
+                }
                 Showdown = ShowdownBeat.Reveal;
                 RevealNextHand();
                 break;
@@ -550,12 +583,25 @@ public sealed class Play2TablePreview : MonoBehaviour
             StartCoroutine(DealBoardCard(board++, first, animate));
     }
 
+    private IEnumerator RevealPracticeRunout(HoldemSeatPacket[] seats)
+    {
+        for (int i = 0; i < seats.Length; i++)
+        {
+            if (i != 0) yield return new WaitForSecondsRealtime(.32f);
+            var seat = seats[i];
+            grips[seat.seat - 1]?.Reveal(seat.visibleCards[0], seat.visibleCards[1]);
+            shownRunoutSeats |= 1 << seat.seat;
+            tableAudio.CardFlip();
+        }
+    }
+
     private IEnumerator DealBoardCard(int index, int groupStart, bool animate)
     {
         if (animate)
         {
             int ticket = chips.RequestedSweep;
             pendingBoard++;
+            while (Time.unscaledTime < runoutBoardAfter) yield return null;
             // Each new authoritative group gets a reading beat, even if an all-in
             // delivers several streets before the previous group has landed.
             if (groupStart > 0)
@@ -567,7 +613,7 @@ public sealed class Play2TablePreview : MonoBehaviour
                 while (chips.FinishedSweep < ticket) yield return null;
                 waitingForSweep--;
             }
-            float delay = (index - groupStart) * .11f;
+            float delay = (index - groupStart) * (practiceRunout ? .37f : .11f);
             if (delay > 0f) yield return new WaitForSeconds(delay);
         }
         var card = Instantiate(cardPrefab, tabletop);
@@ -696,6 +742,9 @@ public sealed class Play2TablePreview : MonoBehaviour
         }
         dealtSeats.Clear();
         board = pendingBoard = waitingForSweep = 0;
+        practiceRunout = false;
+        shownRunoutSeats = 0;
+        runoutBoardAfter = 0f;
         animationUntil = 0f;
     }
 
