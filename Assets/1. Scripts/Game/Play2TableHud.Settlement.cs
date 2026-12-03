@@ -10,7 +10,9 @@ internal sealed partial class Play2TableHud
 {
     private sealed class SettlementCard
     {
-        private readonly RectTransform card, content, tableFooter;
+        private readonly RectTransform card, content, tableFooter, resultViewport, resultRail;
+        private readonly Transform tableRoot;
+        private readonly RectTransform foldOptions, rabbitOptions;
         private readonly TMP_FontAsset font;
         private readonly TextMeshProUGUI title, reason, heading;
         private readonly Button next, review, rematchReady, inspect;
@@ -31,9 +33,13 @@ internal sealed partial class Play2TableHud
         private int shownSeconds;
 
         internal SettlementCard(RectTransform parent, TMP_FontAsset font, UnityEngine.Events.UnityAction advance,
-            UnityEngine.Events.UnityAction ready, UnityEngine.Events.UnityAction spectate)
+            UnityEngine.Events.UnityAction ready, UnityEngine.Events.UnityAction spectate,
+            RectTransform foldOptions, RectTransform rabbitOptions)
         {
             this.font = font;
+            tableRoot = parent;
+            this.foldOptions = foldOptions;
+            this.rabbitOptions = rabbitOptions;
             card = Play2HudArt.Plate("Settlement Card", parent, Vector2.zero, new Vector2(800, 632), "PinePanel", true);
             card.GetComponent<Image>().color = Play2UGui.Hex("152124FF");
             heading = Label("Result Type", card, new Vector2(-230, 283), new Vector2(290, 24), 15, Play2UGui.Gold);
@@ -61,7 +67,7 @@ internal sealed partial class Play2TableHud
             reviewRect.anchorMin = reviewRect.anchorMax = Vector2.right;
             review.gameObject.SetActive(false);
 
-            var viewport = Play2UGui.Fill("Result Viewport", card);
+            var viewport = resultViewport = Play2UGui.Fill("Result Viewport", card);
             viewport.offsetMin = new Vector2(22, 78);
             viewport.offsetMax = new Vector2(-22, -132);
             Play2UGui.Image(viewport, Color.clear, true);
@@ -77,7 +83,7 @@ internal sealed partial class Play2TableHud
             scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped;
             scroll.scrollSensitivity = 28;
-            var rail = Play2UGui.Fill("Result Scrollbar", card);
+            var rail = resultRail = Play2UGui.Fill("Result Scrollbar", card);
             rail.anchorMin = Vector2.right;
             rail.anchorMax = Vector2.one;
             rail.offsetMin = new Vector2(-14, 78);
@@ -205,6 +211,7 @@ internal sealed partial class Play2TableHud
             MoveControl(next.transform, view ? tableFooter : card, 294, 39, 162);
             MoveControl(rematchReady.transform, view ? tableFooter : card, -294, 39, 162);
             MoveControl(rematchStatus.transform, view ? tableFooter : card, 0, view ? 65 : 39, view ? 337 : 380);
+            ArrangeOptionalReveals(!view);
             if (!view) return;
             int count = 1 + (rematchReady.gameObject.activeSelf ? 1 : 0) + (next.gameObject.activeSelf ? 1 : 0);
             float width = count == 3 ? 105 : 143;
@@ -227,8 +234,28 @@ internal sealed partial class Play2TableHud
             rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
         }
 
+        private void ArrangeOptionalReveals(bool modal)
+        {
+            bool hasFold = foldOptions.gameObject.activeSelf;
+            bool hasRabbit = rabbitOptions.gameObject.activeSelf;
+            Place(foldOptions, Vector2.zero, new Vector2(177, 116), new Vector2(hasRabbit ? -176 : 0, 101));
+            Place(rabbitOptions, new Vector2(.5f, 0), new Vector2(0, 167), new Vector2(hasFold ? 176 : 0, 101));
+            float bottom = modal && (hasFold || hasRabbit) ? 132 : 78;
+            resultViewport.offsetMin = new Vector2(22, bottom);
+            resultRail.offsetMin = new Vector2(-14, bottom);
+
+            void Place(RectTransform panel, Vector2 tableAnchor, Vector2 tablePosition, Vector2 modalPosition)
+            {
+                Transform destination = modal ? card : tableRoot;
+                if (panel.parent != destination) panel.SetParent(destination, false);
+                panel.anchorMin = panel.anchorMax = modal ? new Vector2(.5f, 0) : tableAnchor;
+                panel.anchoredPosition = modal ? modalPosition : tablePosition;
+            }
+        }
+
         internal void Hide()
         {
+            ArrangeOptionalReveals(false);
             card.gameObject.SetActive(false);
             tableFooter.gameObject.SetActive(false);
         }

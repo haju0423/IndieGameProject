@@ -264,7 +264,8 @@ internal sealed partial class Play2TableHud
         photoCaption.gameObject.SetActive(false);
         photoNote.gameObject.SetActive(false);
         photoPose.gameObject.SetActive(false);
-        settlementCard = new SettlementCard(root, font, AdvanceHand, table.ToggleRematchReady, table.WatchRemainingPractice);
+        settlementCard = new SettlementCard(root, font, AdvanceHand, table.ToggleRematchReady, table.WatchRemainingPractice,
+            optionalReveal, rabbitTray);
         topControls = new[] { (RectTransform)leaveButton.transform, potPanel, handGuide.HelpButton,
             (RectTransform)settingsButton.transform, noticePanel };
         BuildVillageChrome(font);
