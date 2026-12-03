@@ -416,7 +416,7 @@ internal sealed partial class Play2TableHud
                     double valueOfOdds = showdownOdds[i];
                     chance = revealedBoard.Length == 5
                         ? valueOfOdds == 1 ? "   100%" : valueOfOdds > 0 ? "   공동 1위" : "   0%"
-                        : $"   {(revealedBoard.Length < 3 ? "약 " : "")}{valueOfOdds:P1}";
+                        : $"   {(revealedBoard.Length < 3 ? "약 " : "")}{valueOfOdds * 100:0.0}%";
                 }
                 handRank.text = name + chance + "\n" + Play2HandGuide.VisibleRank(seat.visibleCards, revealedBoard);
                 handRank.color = showingAwards && Array.IndexOf(table.HighlightSeats, seat.seat) >= 0

@@ -175,6 +175,7 @@ public sealed class Play2TablePreview : MonoBehaviour
                 reactions.Release();
             }
             if (seatCamera.pixelHeight > 0) seatCamera.aspect = (float)seatCamera.pixelWidth / seatCamera.pixelHeight;
+            chips.FrameShowdown(FeltFacing, 0f);
             atmosphere.LightPortrait(state.game.sessionWinner);
             finale.Frame(state);
             if (liveFinalHand && !tookPhoto && finale.Stage >= Play2MatchFinale.Beat.Portrait)
@@ -406,6 +407,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         }
         Vector3 farEdge = FeltFacing * new Vector3(-.28f, DeckRest.y, .27f);
         deck.localPosition = Vector3.Lerp(DeckRest, farEdge, blend);
+        chips.FrameShowdown(FeltFacing, blend);
         for (int i = 0; i < grips.Length; i++)
         {
             var grip = grips[i];

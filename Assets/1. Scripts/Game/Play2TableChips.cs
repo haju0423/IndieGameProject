@@ -9,6 +9,11 @@ using UnityEngine;
 internal sealed class Play2TableChips : MonoBehaviour
 {
     private readonly Transform[] pile = new Transform[18];
+    private readonly Renderer[] pileRenderers = new Renderer[18];
+    private readonly List<Renderer> travellingChips = new();
+    private float showdownFraming;
+    private Quaternion showdownFacing;
+    private bool hideTravelling, gatheringLastPot;
     private readonly Transform[] moving = new Transform[4];
     private readonly Play2BettingHand[] hands = new Play2BettingHand[4];
     private readonly Queue<(HoldemHistoryEntryPacket bet, int sweep, int chips)> beats = new();
@@ -79,7 +84,8 @@ internal sealed class Play2TableChips : MonoBehaviour
         sound = audio;
         for (int i = 0; i < pile.Length; i++)
         {
-            pile[i] = MakeChip("Pot chip", StackColor(i));
+            pile[i] = MakeChip("Pot chip", StackColor(i), inPot: true);
+            pileRenderers[i] = pile[i].GetComponent<Renderer>();
             pile[i].localPosition = StackPosition(i);
             pile[i].localRotation = Quaternion.Euler(0, StackYaw(i), 0);
         }
@@ -92,19 +98,50 @@ internal sealed class Play2TableChips : MonoBehaviour
             allInStack[i] = MakeChip("All-in chip " + (i + 1), StackColor(i % 2 == 0 ? 0 : 6));
     }
 
-    private static Vector3 StackPosition(int i) => PotPosition
-        + new Vector3((i / 6) * .071f, (i % 6) * .0062f, (i / 6 == 1 ? -.025f : 0));
+    private Vector3 StackPosition(int i)
+    {
+        var offsets = new Vector3((i / 6) * .071f, (i % 6) * .0062f, i / 6 == 1 ? -.025f : 0);
+        var usual = PotPosition + offsets;
+        if (showdownFraming <= 0f) return usual;
+        var farSide = new Vector3(.17f, PotPosition.y, .33f) + offsets;
+        return Vector3.Lerp(usual, showdownFacing * farSide, showdownFraming);
+    }
+
+    internal void FrameShowdown(Quaternion facing, float framing)
+    {
+        bool wasFramed = showdownFraming > 0f;
+        showdownFacing = facing;
+        showdownFraming = framing;
+        if (!wasFramed && framing <= 0f) return;
+        bool hide = framing > .22f;
+        if (hideTravelling != hide)
+        {
+            hideTravelling = hide;
+            foreach (var renderer in travellingChips) renderer.forceRenderingOff = hide;
+        }
+        for (int i = 0; i < pile.Length; i++)
+        {
+            if (!gatheringLastPot) pile[i].localPosition = StackPosition(i);
+            pileRenderers[i].forceRenderingOff = gatheringLastPot ? hide
+                : framing > .22f && framing < .92f;
+        }
+    }
 
     private static Color StackColor(int index) => index / 6 == 1 ? Play2UGui.Hex("405D71") : Play2UGui.Hex("AE5042");
     private static float StackYaw(int index) => (index * 47 + 9) % 360;
 
-    private Transform MakeChip(string label, Color color)
+    private Transform MakeChip(string label, Color color, bool inPot = false)
     {
         var chip = new GameObject(label).transform;
         chip.SetParent(transform, false);
         chip.gameObject.AddComponent<MeshFilter>().sharedMesh = chipMesh;
         var renderer = chip.gameObject.AddComponent<MeshRenderer>();
         renderer.sharedMaterials = new[] { material, material };
+        if (!inPot)
+        {
+            travellingChips.Add(renderer);
+            renderer.forceRenderingOff = hideTravelling;
+        }
         Tint(renderer, 0, color);
         Tint(renderer, 1, Play2UGui.Cream);
         chip.gameObject.SetActive(false);
@@ -459,6 +496,7 @@ internal sealed class Play2TableChips : MonoBehaviour
 
     private IEnumerator GatherLastPot(int index, bool animate)
     {
+        gatheringLastPot = true;
         Vector3 outward = Vector3.ProjectOnPlane(transform.InverseTransformPoint(eyes[index].position), Vector3.up).normalized;
         Vector3 side = Vector3.Cross(Vector3.up, outward);
         Vector3 edge = outward * .42f - side * .19f;
@@ -521,6 +559,7 @@ internal sealed class Play2TableChips : MonoBehaviour
     private void ResetHands()
     {
         StopAllCoroutines();
+        gatheringLastPot = false;
         for (int i = 0; i < pile.Length; i++)
             if (pile[i] != null) pile[i].localPosition = StackPosition(i);
         RestoreFlinch();
