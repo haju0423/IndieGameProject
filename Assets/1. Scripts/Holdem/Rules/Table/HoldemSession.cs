@@ -675,6 +675,8 @@ namespace Poker.Foundation
         public Card[] ReadRabbitCards(Guid handId) =>
             currentHand?.HandId == handId ? currentHand.ReadRabbitCards() : Array.Empty<Card>();
 
+        public int RabbitCardCount => currentHand?.RabbitCardCount ?? 0;
+
         public HoldemSnapshot GetSnapshot(SeatId viewer)
         {
             if (currentHand == null) throw new InvalidOperationException("No Hold'em hand has started.");

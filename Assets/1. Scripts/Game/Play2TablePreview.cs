@@ -20,6 +20,7 @@ public sealed class Play2TablePreview : MonoBehaviour
     internal int HighlightSeat => HighlightSeats.Length == 0 ? 0 : HighlightSeats[0];
     private Play2SettlementSummary.ShowdownAward[] awards = Array.Empty<Play2SettlementSummary.ShowdownAward>();
     private Play2ShowdownCards showdownCards;
+    private Play2RabbitCards rabbitCards;
     // Includes the time it takes to lay the cards down. Leave the final hand in view before announcing the pot.
     private const float ShowdownLeadIn = .93f;
     private const float BetweenHandReveals = 1.35f;
@@ -145,6 +146,14 @@ public sealed class Play2TablePreview : MonoBehaviour
     private bool looking;
     private Play2TableEmotes emotes;
     private Transform SeatEye => eyes[Mathf.Max(0, viewer - 1)];
+    internal bool RabbitRevealed => rabbitCards.Revealed;
+    internal bool RabbitVisible => rabbitCards.Visible;
+    internal void SetRabbitVisible(bool visible) => rabbitCards.Visible = visible;
+    internal Vector3 RabbitLabelPoint => seatCamera.WorldToViewportPoint(rabbitCards.LabelPoint);
+    internal void PresentRabbit(int count, int[] values, bool visible)
+        => rabbitCards.Present(count, values, FeltFacing, visible);
+    internal bool RabbitCardAt(Vector2 position) => rabbitCards.Contains(seatCamera, position);
+    internal void SetRabbitHover(bool hover) => rabbitCards.SetHover(hover);
     internal float BoardTopViewportY => seatCamera.WorldToViewportPoint(tabletop.position
         + Vector3.ProjectOnPlane(SeatEye.forward, Vector3.up).normalized
             * (BoardZ + .060f * BoardScale * Mathf.Cos(BoardTilt * Mathf.Deg2Rad))
@@ -178,6 +187,8 @@ public sealed class Play2TablePreview : MonoBehaviour
             chips.FrameShowdown(FeltFacing, 0f);
             atmosphere.LightPortrait(state.game.sessionWinner);
             finale.Frame(state);
+            rabbitCards.Animate(tableAudio.CardFlip);
+            frontEnd.AlignTableLabels();
             if (liveFinalHand && !tookPhoto && finale.Stage >= Play2MatchFinale.Beat.Portrait)
             {
                 tookPhoto = true;
@@ -224,6 +235,7 @@ public sealed class Play2TablePreview : MonoBehaviour
                 postures[i].RestEmptyArms(grips[i]?.RestingFaceUp == true && push < 0 && !reactions.PlayingReaction(i), tabletop.position);
         }
         FrameShowdown();
+        rabbitCards.Animate(tableAudio.CardFlip);
         if (Showdown is ShowdownBeat.Award or ShowdownBeat.Finished) LiftWinningCards();
         reactions?.Animate();
         chips?.UpdateHands();
@@ -290,6 +302,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         atmosphere.Initialize(tabletop, players, eyes);
         cardFaceMaterial = Resources.Load<Material>("TablePresentation/CardFace");
         boardFaceMaterial = Resources.Load<Material>("TablePresentation/CommunityCardFace");
+        rabbitCards = new Play2RabbitCards(tabletop, cardPrefab, boardFaceMaterial);
         curvedPaper = Resources.Load<Material>("TablePresentation/PeekPaper");
         chips.Initialize(eyes, chipMaterial, players, faces, seatCamera.transform, tableAudio);
         deck = new GameObject("Dealer deck").transform;
@@ -813,6 +826,7 @@ public sealed class Play2TablePreview : MonoBehaviour
     {
         if (session != null) session.EmoteReceived -= PlayEmote;
         emotes?.Dispose();
+        rabbitCards?.Dispose();
         SetFirstPersonChair(null);
         reactions?.Release();
     }
@@ -820,6 +834,7 @@ public sealed class Play2TablePreview : MonoBehaviour
     private void ClearCards()
     {
         showdownCards.Clear();
+        rabbitCards.Reset();
         StopAllCoroutines();
         foreach (var card in cards) Destroy(card.gameObject);
         cards.Clear();

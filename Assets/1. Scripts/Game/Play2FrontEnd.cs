@@ -64,7 +64,8 @@ public sealed class Play2FrontEnd : MonoBehaviour
         chatCanvas.Present(packet);
         if (!hud.CanOpenChat) chatCanvas.DiscardFocusRequest();
         else if (chatCanvas.HandleEnter()) return;
-        hud.TickPracticeAdvance(chatCanvas.IsTyping || blockActions);
+        bool hoveringRabbit = hud.HandleRabbitPointer(chatCanvas.IsTyping || blockActions);
+        hud.TickPracticeAdvance(chatCanvas.IsTyping || blockActions || hoveringRabbit);
         hud.HandleKeys(chatCanvas.IsTyping || blockActions);
     }
 }

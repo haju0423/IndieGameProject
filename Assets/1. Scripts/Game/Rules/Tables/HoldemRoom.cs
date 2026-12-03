@@ -152,7 +152,7 @@ namespace Poker.Application
                     ReadPublicRemarks(game), session.MatchNumber, SupportsRematch(),
                     session.ReadCurrentRevealCardChange(member.Seat), session.ReadOwnHandCardChanges(member.Seat),
                     progressClock?.Matches(game) == true ? progressClock : null, ReadEliminatedSpeech(connection), ReadChat(), CurrentTurnAccusation(game), ReadDealerSelections(member.Seat, game),
-                    game?.HandId == optionalRevealHand ? rabbitCards : null,
+                    session.RabbitCardCount, game?.HandId == optionalRevealHand ? rabbitCards : null,
                     game?.HandId == optionalRevealHand ? foldedCards : null);
             }
         }

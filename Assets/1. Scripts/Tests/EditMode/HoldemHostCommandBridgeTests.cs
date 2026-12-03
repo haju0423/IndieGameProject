@@ -110,6 +110,7 @@ namespace Poker.Foundation.Tests
             var game = Read(0).game;
             var originalCards = Enumerable.Range(0, 4).SelectMany(viewer => Read(viewer).game.seats[viewer].visibleCards).ToArray();
             int first = game.currentSeat - 1;
+            Assert.That(game.rabbitCardCount, Is.Zero);
             Assert.That(Disclosure(first, "show-folded", 1).Response.accepted, Is.False);
             Assert.That(Disclosure(first, "rabbit").Response.accepted, Is.False);
             Act(first, BettingActionKind.Fold);
@@ -119,12 +120,14 @@ namespace Poker.Foundation.Tests
             Assert.That(Read((first + 1) % 4).game.seats[first].shownFoldedCards, Is.EqualTo(new[] { -1, originalCards[2 * first + 1] }));
             while (!Read(0).game.hasResult) Act(Read(0).game.currentSeat - 1, BettingActionKind.Fold);
             var result = Read(0).game;
+            Assert.That(result.rabbitCardCount, Is.EqualTo(3));
+            Assert.That(result.rabbitCards, Is.Empty);
             AssertAccepted(Disclosure(first, "show-folded", 3));
             AssertAccepted(Disclosure(0, "rabbit"));
             for (int viewer = 0; viewer < 4; viewer++)
             {
                 var seen = Read(viewer).game;
-                Assert.That(seen.rabbitCards, Has.Length.EqualTo(5));
+                Assert.That(seen.rabbitCards, Has.Length.EqualTo(3));
                 Assert.That(seen.rabbitCards.Intersect(originalCards), Is.Empty);
                 Assert.That(seen.rabbitCards, Is.EqualTo(Read(0).game.rabbitCards));
                 Assert.That(seen.board, Is.EqualTo(result.board));

@@ -261,7 +261,7 @@ namespace Poker.Application
         public bool finalConversationPending;
         public bool runoutHandsPublic;
         public string dealWindowId;
-        public int dealStreet, pendingBoardCount;
+        public int dealStreet, pendingBoardCount, rabbitCardCount;
         public int[] board, rabbitCards;
         public HoldemSeatPacket[] seats;
         public HoldemLegalPacket legal;
@@ -538,6 +538,7 @@ namespace Poker.Application
             if (source.Game != null)
             {
                 packet.game = Game(source.Game);
+                packet.game.rabbitCardCount = source.RabbitCardCount;
                 packet.game.rabbitCards = Cards(source.RabbitCards.Count, i => source.RabbitCards[i]);
                 foreach (var seat in packet.game.seats)
                     if (seat.seat <= source.FoldedCards.Count && source.FoldedCards[seat.seat - 1] is int[] visible)

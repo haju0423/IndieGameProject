@@ -12,7 +12,7 @@ internal sealed partial class Play2TableHud
     {
         private readonly RectTransform card, content, tableFooter, resultViewport, resultRail;
         private readonly Transform tableRoot;
-        private readonly RectTransform foldOptions, rabbitOptions;
+        private readonly RectTransform foldOptions;
         private readonly TMP_FontAsset font;
         private readonly TextMeshProUGUI title, reason, heading;
         private readonly Button next, review, rematchReady, inspect;
@@ -25,6 +25,7 @@ internal sealed partial class Play2TableHud
         private const string NoAccusation = "이번 판에는 고발이 없었어요";
         private string handId;
         private bool viewingTable;
+        internal bool ViewingTable => viewingTable && tableFooter.gameObject.activeSelf;
         private bool hadResult, hadOddChips;
         private const float PracticeReadSeconds = 4f;
         private const float PracticeRevealSeconds = 8f;
@@ -35,12 +36,11 @@ internal sealed partial class Play2TableHud
 
         internal SettlementCard(RectTransform parent, TMP_FontAsset font, UnityEngine.Events.UnityAction advance,
             UnityEngine.Events.UnityAction ready, UnityEngine.Events.UnityAction spectate,
-            RectTransform foldOptions, RectTransform rabbitOptions)
+            RectTransform foldOptions)
         {
             this.font = font;
             tableRoot = parent;
             this.foldOptions = foldOptions;
-            this.rabbitOptions = rabbitOptions;
             card = Play2HudArt.Plate("Settlement Card", parent, Vector2.zero, new Vector2(800, 632), "PinePanel", true);
             card.GetComponent<Image>().color = Play2UGui.Hex("152124FF");
             heading = Label("Result Type", card, new Vector2(-230, 283), new Vector2(290, 24), 15, Play2UGui.Gold);
@@ -237,21 +237,13 @@ internal sealed partial class Play2TableHud
 
         private void ArrangeOptionalReveals(bool modal)
         {
-            bool hasFold = foldOptions.gameObject.activeSelf;
-            bool hasRabbit = rabbitOptions.gameObject.activeSelf;
-            Place(foldOptions, Vector2.zero, new Vector2(177, 116), new Vector2(hasRabbit ? -176 : 0, 101));
-            Place(rabbitOptions, new Vector2(.5f, 0), new Vector2(0, 167), new Vector2(hasFold ? 176 : 0, 101));
-            float bottom = modal && (hasFold || hasRabbit) ? 132 : 78;
+            Transform destination = modal ? card : tableRoot;
+            if (foldOptions.parent != destination) foldOptions.SetParent(destination, false);
+            foldOptions.anchorMin = foldOptions.anchorMax = modal ? new Vector2(.5f, 0) : Vector2.zero;
+            foldOptions.anchoredPosition = modal ? new Vector2(0, 101) : new Vector2(177, 116);
+            float bottom = modal && foldOptions.gameObject.activeSelf ? 132 : 78;
             resultViewport.offsetMin = new Vector2(22, bottom);
             resultRail.offsetMin = new Vector2(-14, bottom);
-
-            void Place(RectTransform panel, Vector2 tableAnchor, Vector2 tablePosition, Vector2 modalPosition)
-            {
-                Transform destination = modal ? card : tableRoot;
-                if (panel.parent != destination) panel.SetParent(destination, false);
-                panel.anchorMin = panel.anchorMax = modal ? new Vector2(.5f, 0) : tableAnchor;
-                panel.anchoredPosition = modal ? modalPosition : tablePosition;
-            }
         }
 
         internal void Hide()
@@ -276,10 +268,11 @@ internal sealed partial class Play2TableHud
             bool automatic = practice && !game.isOver && (oddChips || continueFold || continueSpectating || newPractice && !watching);
             if (newHand || game.hasResult && !hadResult || oddChips && !hadOddChips)
             {
-                viewingTable = game.hasResult && (game.isOver || automatic || game.result?.kind == (int)HoldemResultKind.Showdown);
+                viewingTable = game.hasResult && (game.isOver || automatic || game.rabbitCardCount > 0
+                    || game.result?.kind == (int)HoldemResultKind.Showdown);
                 autoAdvance = automatic;
                 reviewHeld = false;
-                practiceSeconds = foldOptions.gameObject.activeSelf || rabbitOptions.gameObject.activeSelf
+                practiceSeconds = foldOptions.gameObject.activeSelf || game.rabbitCardCount > 0
                     ? PracticeRevealSeconds : PracticeReadSeconds;
             }
             handId = game.handId;

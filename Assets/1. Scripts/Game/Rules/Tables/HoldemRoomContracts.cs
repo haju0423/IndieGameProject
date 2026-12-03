@@ -253,12 +253,13 @@ namespace Poker.Application
             HoldemProgressClock progressClock = null, HoldemEliminatedSpeechView eliminatedSpeech = null,
             HoldemChatLog chat = null, HoldemTurnAccusationNotice turnAccusation = null,
             HoldemDealerSelectionFeedback[] dealerSelections = null,
-            Card[] rabbitCards = null, int[][] foldedCards = null)
+            int rabbitCardCount = 0, Card[] rabbitCards = null, int[][] foldedCards = null)
         { SessionId = sessionId; Revision = revision; ViewerSeat = viewer; Paused = paused;
             members = ownedMembers; Game = game; LastAction = lastAction; streetActions = ownedStreetActions;
             OwnUtterances = ownUtterances; Rules = rules; History = history; PublicUtterances = publicUtterances;
             MatchNumber = matchNumber; RematchSupported = rematchSupported; OwnCardChange = ownCardChange; ProgressClock = progressClock;
             EliminatedSpeech = eliminatedSpeech; Chat = chat; TurnAccusation = turnAccusation;
+            RabbitCardCount = rabbitCardCount;
             RabbitCards = rabbitCards == null ? Array.Empty<Card>() : (Card[])rabbitCards.Clone();
             var cardCopies = new int[foldedCards?.Length ?? 0][];
             for (int i = 0; i < cardCopies.Length; i++)
@@ -278,6 +279,7 @@ namespace Poker.Application
         public HoldemPublicUtterances PublicUtterances { get; }
         public HoldemEliminatedSpeechView EliminatedSpeech { get; }
         public HoldemChatLog Chat { get; }
+        public int RabbitCardCount { get; }
         public IReadOnlyList<Card> RabbitCards { get; }
         public IReadOnlyList<int[]> FoldedCards { get; }
         public HoldemTurnAccusationNotice TurnAccusation { get; }

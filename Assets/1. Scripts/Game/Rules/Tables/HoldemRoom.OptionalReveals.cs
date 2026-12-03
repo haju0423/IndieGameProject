@@ -17,11 +17,10 @@ namespace Poker.Application
                 var error = FindConnected(connection, out _);
                 if (error != HoldemRoomError.None) return error;
                 if (session.CurrentHandId != handId) return HoldemRoomError.CoreRejected;
-                Card[] cards = session.ReadRabbitCards(handId);
-                if (cards.Length == 0) return HoldemRoomError.CoreRejected;
+                if (session.RabbitCardCount == 0) return HoldemRoomError.CoreRejected;
                 StartOptionalReveals(handId);
                 if (rabbitCards != null) return HoldemRoomError.None;
-                rabbitCards = cards;
+                rabbitCards = session.ReadRabbitCards(handId);
                 revision++;
                 return HoldemRoomError.None;
             }
