@@ -34,6 +34,7 @@ internal sealed class Play2CardGrip
     private readonly CardVisual first, second;
     private readonly GameObject[] fronts;
     private readonly GameObject viewModel;
+    private readonly Renderer viewArm;
     private float foldStarted = -1f;
     private bool folded, revealed, waitingToMuck;
     private bool inspect;
@@ -42,8 +43,29 @@ internal sealed class Play2CardGrip
     internal bool RestingFaceUp => revealed && folded;
     internal void AddRevealedCards(Play2ShowdownCards display, int[] ids)
     {
-        display.Add(first, ids[0]);
-        display.Add(second, ids[1]);
+        display.Add(first, ids[0], followsGrip: true);
+        display.Add(second, ids[1], followsGrip: true);
+    }
+
+    internal void SetViewArmHidden(bool hide)
+    {
+        if (viewArm != null) viewArm.forceRenderingOff = hide;
+    }
+
+    internal void PresentOnFelt(Vector3 center, Quaternion facing, float progress)
+    {
+        if (!RestingFaceUp) return;
+        Place(first, 0);
+        Place(second, 1);
+
+        void Place(CardVisual card, int index)
+        {
+            Pose rest = FoldedCardPose(index);
+            Vector3 target = center + facing * Vector3.right * (index == 0 ? -.056f : .056f);
+            card.transform.SetPositionAndRotation(
+                Vector3.Lerp(rest.position, target, progress),
+                Quaternion.Slerp(rest.rotation, facing, progress));
+        }
     }
 
     internal void Inspect(bool value) => inspect = value && !folded && foldStarted < 0;
@@ -134,6 +156,7 @@ internal sealed class Play2CardGrip
         {
             animator.enabled = false;
             var armSkin = player.GetComponentInChildren<SkinnedMeshRenderer>();
+            viewArm = armSkin;
             fingers.PrepareViewMesh(armSkin);
             ShowArmOnly(armSkin, upperArm);
             viewModel.SetActive(false);

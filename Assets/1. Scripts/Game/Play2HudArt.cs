@@ -25,17 +25,16 @@ internal static class Play2HudArt
         { "CreamPanel", Play2UGui.Hex("EEE9DFFF") },
         { "PaperRow", Play2UGui.Hex("DED8CBFF") },
         { "Keycap", Play2UGui.Hex("E7D3A6FF") },
-        { "MarketPanel", Play2UGui.Hex("F0E1BC") },
-        { "MarketSeat", Play2UGui.Hex("F4E9C9") },
-        { "MarketPaper", Play2UGui.Hex("FFF9E6") },
-        { "MarketButton", Play2UGui.Hex("FFF4D5") },
-        { "MarketPrimary", Play2UGui.Hex("F5B96C") },
-        { "MarketMoss", Play2UGui.Hex("365941") }
+        { "MarketPanel", Play2UGui.Hex("1C2420FA") },
+        { "MarketSeat", Play2UGui.Hex("1B231EEB") },
+        { "MarketButton", Play2UGui.Hex("36433AF8") },
+        { "MarketPrimary", Play2UGui.Hex("F0C17E") },
+        { "MarketMoss", Play2UGui.Hex("242E27") }
     };
 
-    internal static readonly Color MarketInk = Play2UGui.Hex("2E452B"),
-        MarketMuted = Play2UGui.Hex("566047"), MarketEdge = Play2UGui.Hex("988460"),
-        MarketBrown = Play2UGui.Hex("553523"), MarketLightText = Play2UGui.Hex("FFF4D5");
+    internal static readonly Color MarketInk = Play2UGui.Hex("F3EFE4"),
+        MarketMuted = Play2UGui.Hex("B1BCAF"), MarketEdge = Play2UGui.Hex("475549"),
+        MarketAccent = Play2UGui.Hex("F0C17E"), MarketActionInk = Play2UGui.Hex("252319");
 
     internal static TMP_FontAsset TableFont(TMP_FontAsset fallback)
     {

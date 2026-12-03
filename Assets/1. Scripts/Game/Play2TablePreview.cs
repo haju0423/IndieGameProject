@@ -21,12 +21,40 @@ public sealed class Play2TablePreview : MonoBehaviour
     private Play2SettlementSummary.ShowdownAward[] awards = Array.Empty<Play2SettlementSummary.ShowdownAward>();
     private Play2ShowdownCards showdownCards;
     // Includes the time it takes to lay the cards down. Leave the final hand in view before announcing the pot.
-    private const float ShowdownLeadIn = .35f;
+    private const float ShowdownLeadIn = .93f;
     private const float BetweenHandReveals = 1.35f;
     private const float LastHandReadTime = 1.65f;
     private float beatUntil;
     private int[] revealOrder = Array.Empty<int>();
     private int openedHands;
+    private int[] showdownSeats = Array.Empty<int>();
+    private float showdownZoom, showdownStarted = -1f;
+    internal bool ShowdownFocused => showdownSeats.Length >= 2 && (
+        practiceRunout && state?.game?.hasResult == false
+        || Showdown is ShowdownBeat.Reveal or ShowdownBeat.Award
+        || Showdown == ShowdownBeat.Waiting && (practiceRunout || !IsDealing && !IsBetting));
+    internal float ShowdownIntroAge => showdownStarted < 0 ? float.PositiveInfinity : Time.unscaledTime - showdownStarted;
+    private Quaternion FeltFacing => Quaternion.Euler(0f, SeatEye.eulerAngles.y, 0f);
+
+    internal bool TryShowdownLabelPoint(int seat, out Vector3 point)
+    {
+        int slot = Array.IndexOf(showdownSeats, seat);
+        point = default;
+        if (slot < 0 || grips[seat - 1]?.RestingFaceUp != true || showdownZoom < .78f) return false;
+        Vector3 world = ShowdownHandCenter(slot) + FeltFacing * new Vector3(0, .01f, -.123f);
+        point = seatCamera.WorldToViewportPoint(world);
+        return point.z > 0;
+    }
+
+    private Vector3 ShowdownHandCenter(int slot)
+    {
+        float spacing = showdownSeats.Length == 2 ? .32f : .242f;
+        float x = (slot - (showdownSeats.Length - 1) * .5f) * spacing;
+        return tabletop.position + FeltFacing * new Vector3(x, .010f, -.281f);
+    }
+
+    private int[] ViewerRelativeShowdownSeats(IEnumerable<int> seats) =>
+        seats.OrderBy(seat => (seat - viewer + players.Length) % players.Length).ToArray();
     private bool practiceRunout;
     private int shownRunoutSeats;
     private float runoutBoardAfter;
@@ -120,6 +148,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         return seatCamera.WorldToViewportPoint(head.position + Vector3.up * .23f);
     }
     private Transform deck;
+    private static readonly Vector3 DeckRest = new(.29f, .016f, .29f);
     private Vector3 DealOrigin => deck.TransformPoint(Vector3.up * .022f);
     private float animationUntil;
     private float nextPreviewAction;
@@ -184,6 +213,7 @@ public sealed class Play2TablePreview : MonoBehaviour
             if (i + 1 != viewer && players[i].activeInHierarchy)
                 postures[i].RestEmptyArms(grips[i]?.RestingFaceUp == true && push < 0 && !reactions.PlayingReaction(i), tabletop.position);
         }
+        FrameShowdown();
         if (Showdown is ShowdownBeat.Award or ShowdownBeat.Finished) LiftWinningCards();
         reactions?.Animate();
         chips?.UpdateHands();
@@ -254,7 +284,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         chips.Initialize(eyes, chipMaterial, players, faces, seatCamera.transform, tableAudio);
         deck = new GameObject("Dealer deck").transform;
         deck.SetParent(tabletop, false);
-        deck.localPosition = new Vector3(.29f, .016f, .29f);
+        deck.localPosition = DeckRest;
         var template = cardPrefab.transform.Find("Back");
         for (int i = 0; i < 4; i++)
         {
@@ -313,8 +343,15 @@ public sealed class Play2TablePreview : MonoBehaviour
         chips?.RestoreFlinch();
         foreach (var pose in postures) pose?.Restore();
         SetState(session.State);
-        tableAudio.SetVillageMusic(state?.hasGame == true && !atmosphere.IsIndoor);
         AdvanceShowdown();
+        bool focus = ShowdownFocused;
+        if (focus && showdownStarted < 0)
+        {
+            showdownStarted = Time.unscaledTime;
+            tableAudio.BeginShowdown();
+        }
+        else if (!focus) showdownStarted = -1f;
+        tableAudio.SetMusic(state?.hasGame == true && !atmosphere.IsIndoor, focus);
         if (IsPractice && !IsDealing && Time.time >= nextPreviewAction
             && !frontEnd.WaitingForSpectatorRequest() && session.PlayPreviewOpponent())
             nextPreviewAction = Time.time + 0.65f;
@@ -325,7 +362,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         frontEnd.Present(state, session.Status, chatHasInput || reactionOpen || wheelOpen);
         var mouse = Mouse.current;
         if (mouse == null || !mouse.rightButton.isPressed || !Application.isFocused || !frontEnd.CanLookAround
-            || chatHasInput || reactionOpen || wheelOpen || finale.Active || state?.hasGame != true)
+            || chatHasInput || reactionOpen || wheelOpen || finale.Active || focus || state?.hasGame != true)
             looking = false;
         else if (mouse.rightButton.wasPressedThisFrame)
             looking = seatCamera.pixelRect.Contains(mouse.position.ReadValue())
@@ -333,12 +370,41 @@ public sealed class Play2TablePreview : MonoBehaviour
         else if (looking)
             lookYaw = Mathf.Clamp(lookYaw + mouse.delta.ReadValue().x * .18f, -Poker.Online.FusionClient.MaxLookYaw,
                 Poker.Online.FusionClient.MaxLookYaw);
-        session.SendLook(finale.Active ? 0 : Mathf.RoundToInt(lookYaw));
+        session.SendLook(finale.Active || focus ? 0 : Mathf.RoundToInt(lookYaw));
         if (!chatHasInput && !wheelOpen && !IsDealing && state?.game?.hasResult != true && mouse?.leftButton.wasPressedThisFrame == true
             && UnityEngine.EventSystems.EventSystem.current?.IsPointerOverGameObject() != true
             && seatCamera.pixelRect.Contains(mouse.position.ReadValue())
             && viewer > 0 && grips[viewer - 1] != null && grips[viewer - 1].Contains(mouse.position.ReadValue(), seatCamera))
             grips[viewer - 1].Inspect(!grips[viewer - 1].IsInspecting);
+    }
+
+    private void FrameShowdown()
+    {
+        bool focused = ShowdownFocused;
+        showdownZoom = Mathf.MoveTowards(showdownZoom, focused ? 1f : 0f, Time.unscaledDeltaTime / .62f);
+        float blend = Mathf.SmoothStep(0, 1, showdownZoom);
+        if (blend > 0f)
+        {
+            Vector3 forward = FeltFacing * Vector3.forward;
+            Vector3 overhead = tabletop.position - forward * .25f + Vector3.up * 1.18f;
+            Vector3 focus = tabletop.position - forward * .097f;
+            Quaternion angle = Quaternion.LookRotation(focus - overhead, forward);
+            var cameraPose = seatCamera.transform;
+            cameraPose.SetPositionAndRotation(Vector3.Lerp(cameraPose.position, overhead, blend),
+                Quaternion.Slerp(cameraPose.rotation, angle, blend));
+            float fit = Camera.HorizontalToVerticalFieldOfView(62f, seatCamera.aspect);
+            seatCamera.fieldOfView = Mathf.Lerp(seatCamera.fieldOfView, Mathf.Max(46f, fit), blend);
+        }
+        Vector3 farEdge = FeltFacing * new Vector3(.28f, DeckRest.y, .27f);
+        deck.localPosition = Vector3.Lerp(DeckRest, farEdge, blend);
+        for (int i = 0; i < grips.Length; i++)
+        {
+            var grip = grips[i];
+            if (i + 1 == viewer) grip?.SetViewArmHidden(blend > .18f);
+            if (grip?.RestingFaceUp != true) continue;
+            int slot = Array.IndexOf(showdownSeats, i + 1);
+            grip.PresentOnFelt(slot >= 0 ? ShowdownHandCenter(slot) : default, FeltFacing, slot >= 0 ? blend : 0f);
+        }
     }
 
     internal bool Submit(HoldemWireRequest request)
@@ -421,6 +487,8 @@ public sealed class Play2TablePreview : MonoBehaviour
             handId = game?.handId;
         }
         if (game == null) return;
+        if (showdown && sameHand && !previous.game.hasResult)
+            showdownSeats = ViewerRelativeShowdownSeats(revealOrder);
         var seatsInHand = game.seats.Where(seat => seat.dealtIn).ToArray();
         for (int i = 0; i < seatsInHand.Length; i++)
         {
@@ -456,7 +524,8 @@ public sealed class Play2TablePreview : MonoBehaviour
             if (exposed.Length >= 2)
             {
                 practiceRunout = true;
-                runoutBoardAfter = Time.unscaledTime + .8f + (exposed.Length - 1) * .32f;
+                showdownSeats = ViewerRelativeShowdownSeats(exposed.Select(seat => seat.seat));
+                runoutBoardAfter = Time.unscaledTime + 1.5f + (exposed.Length - 1) * .46f;
                 StartCoroutine(RevealPracticeRunout(exposed));
             }
         }
@@ -585,9 +654,10 @@ public sealed class Play2TablePreview : MonoBehaviour
 
     private IEnumerator RevealPracticeRunout(HoldemSeatPacket[] seats)
     {
+        yield return new WaitForSecondsRealtime(.50f);
         for (int i = 0; i < seats.Length; i++)
         {
-            if (i != 0) yield return new WaitForSecondsRealtime(.32f);
+            if (i != 0) yield return new WaitForSecondsRealtime(.46f);
             var seat = seats[i];
             grips[seat.seat - 1]?.Reveal(seat.visibleCards[0], seat.visibleCards[1]);
             shownRunoutSeats |= 1 << seat.seat;
@@ -743,6 +813,9 @@ public sealed class Play2TablePreview : MonoBehaviour
         dealtSeats.Clear();
         board = pendingBoard = waitingForSweep = 0;
         practiceRunout = false;
+        showdownSeats = Array.Empty<int>();
+        showdownZoom = 0f;
+        showdownStarted = -1f;
         shownRunoutSeats = 0;
         runoutBoardAfter = 0f;
         animationUntil = 0f;

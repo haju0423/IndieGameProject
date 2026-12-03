@@ -164,7 +164,7 @@ internal sealed partial class Play2TableHud
             var textColor = village ? Play2HudArt.MarketInk : Play2UGui.Cream;
             reason.color = title.color = rematchStatus.color = tableNoAccusation.color =
                 potDetails.color = accusationDetails.color = textColor;
-            heading.color = requestHeading.color = village ? Play2HudArt.MarketBrown : Play2UGui.Gold;
+            heading.color = requestHeading.color = village ? Play2HudArt.MarketAccent : Play2UGui.Gold;
             foreach (var label in content.Find("Result Columns").GetComponentsInChildren<TMP_Text>(true))
                 label.color = village ? Play2HudArt.MarketMuted : Play2UGui.Hex("BAC5C4");
             foreach (var seat in seats) seat.SetVillageTheme(village);
@@ -413,9 +413,9 @@ internal sealed partial class Play2TableHud
                 category.text = shown ? Play2SettlementSummary.HandName(Play2SettlementSummary.Value(seat))
                     : seat.status == (int)HoldemSeatStatus.Folded ? "폴드" : "핸드 비공개";
                 award.text = seat.awarded > 0 ? "+" + seat.awarded + "칩" : "—";
-                award.color = village ? seat.awarded > 0 ? Play2HudArt.MarketBrown : Play2HudArt.MarketMuted
+                award.color = village ? seat.awarded > 0 ? Play2HudArt.MarketAccent : Play2HudArt.MarketMuted
                     : seat.awarded > 0 ? Play2UGui.Gold : Play2UGui.Hex("899A98");
-                background.color = village ? Play2UGui.Hex(seat.awarded > 0 ? "F7D6A2" : "F8ECCE")
+                background.color = village ? Play2UGui.Hex(seat.awarded > 0 ? "413A29" : "252E28")
                     : Play2UGui.Hex(seat.awarded > 0 ? "514930FF" : "243236FF");
                 for (int i = 0; i < hand.Length; i++) hand[i].Present(shown ? seat.visibleCards[i] : -1);
                 var ordered = shown ? Play2SettlementSummary.OrderedBestCards(seat) : Array.Empty<int>();
@@ -472,7 +472,7 @@ internal sealed partial class Play2TableHud
             }
             internal void SetVillageTheme(bool village)
             {
-                source.color = village ? Play2HudArt.MarketBrown : Play2UGui.Gold;
+                source.color = village ? Play2HudArt.MarketAccent : Play2UGui.Gold;
                 message.color = village ? Play2HudArt.MarketInk : Play2UGui.Cream;
                 interpretation.color = village ? Play2HudArt.MarketMuted : Play2UGui.Hex("BAC5C4");
             }

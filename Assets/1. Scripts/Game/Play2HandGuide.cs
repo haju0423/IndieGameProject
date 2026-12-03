@@ -49,9 +49,9 @@ internal sealed class Play2HandGuide
         wallet.textWrappingMode = TextWrappingModes.NoWrap;
         Play2HudArt.Fit(wallet, 13);
         walletDivider = Play2UGui.Panel("Wallet Divider", panel, Vector2.zero, new Vector2(1, 21),
-            Play2UGui.Hex("C6B58F"));
+            Play2HudArt.MarketEdge);
         result = Play2UGui.Text("Your Result", panel, "", new Vector2(0, -17), new Vector2(212, 20), 15,
-            Play2HudArt.MarketBrown, font, style: FontStyles.Bold);
+            Play2HudArt.MarketAccent, font, style: FontStyles.Bold);
         result.textWrappingMode = TextWrappingModes.NoWrap;
         Play2HudArt.Fit(result, 12);
         var help = Play2HudArt.Button("Hand Help", parent, "족보 ?", new Vector2(-131, -32), new Vector2(80, 34),
@@ -127,12 +127,12 @@ internal sealed class Play2HandGuide
         Play2HudArt.Apply(panel.GetComponent<UnityEngine.UI.Image>(), village ? "MarketSeat" : "PlayingBadge");
         if (!village) panel.GetComponent<UnityEngine.UI.Image>().color = Play2UGui.Hex("10191CBF");
         panel.anchorMin = panel.anchorMax = new Vector2(village ? .22f : .33f, 0);
-        panel.sizeDelta = village ? new Vector2(230, 68) : new Vector2(202, 85);
-        panel.anchoredPosition = new Vector2(0, village ? 54 : 56);
+        panel.sizeDelta = village ? new Vector2(230, 55) : new Vector2(202, 85);
+        panel.anchoredPosition = new Vector2(0, village ? 43 : 56);
         summary.rectTransform.sizeDelta = village ? new Vector2(98, 31) : new Vector2(182, 32);
         summary.rectTransform.anchoredPosition = village ? new Vector2(-54, 0) : new Vector2(0, 18);
         summary.alignment = village ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
-        summary.color = village ? Play2HudArt.MarketMuted : Play2UGui.Gold;
+        summary.color = village ? Play2HudArt.MarketInk : Play2UGui.Gold;
         wallet.gameObject.SetActive(village);
         walletDivider.gameObject.SetActive(village);
         result.gameObject.SetActive(false);

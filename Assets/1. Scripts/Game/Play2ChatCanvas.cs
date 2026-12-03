@@ -18,10 +18,9 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     [SerializeField] private UnityEngine.UI.Toggle dealer;
     [SerializeField] private UnityEngine.UI.Button send;
 
-    internal const float DockWidth = 306f;
-    private float RowSpacing => village ? 4f : 1f;
+    internal const float DockWidth = 280f;
+    private const float RowSpacing = 5f;
     private static readonly Color ChatText = Play2UGui.Hex("F0E6CB");
-    private static readonly Color GuestText = Play2UGui.Hex("ADCFCA");
 
     private Play2TablePreview table;
     private HoldemRoomPacket packet;
@@ -34,7 +33,16 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private Image composerSurface;
     private Image inputBackground;
     private Button chatTab;
-    private readonly List<(RectTransform root, TMP_Text speaker, TMP_Text text, int seat)> rows = new();
+    private readonly List<MessageRow> rows = new();
+    private sealed class MessageRow
+    {
+        internal RectTransform Root;
+        internal HorizontalLayoutGroup Line;
+        internal TMP_Text Speaker, Text;
+        internal LayoutElement SpeakerSize, BubbleSize;
+        internal Image Bubble;
+        internal int Seat;
+    }
     private UnityEngine.UI.Outline inputFocus;
     private GameObject closeHint;
     private long firstMessage = -1, lastMessage = -1;
@@ -50,7 +58,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private UnityEngine.UI.Image dealerBackground;
     private Play2RoomSession roomSession;
     private string pendingId, pendingText;
-    private bool canRequest;
+    private bool canRequest, requestExpiredOnSend;
+    private float pendingSince;
     private bool deliveryUnconfirmed;
     private float dealerReceiptUntil;
     private string dealerFeedback, requestHand, requestText;
@@ -97,7 +106,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         openChat.performed += _ => focusRequested = panel.activeInHierarchy && input.interactable
             && pendingId == null && !input.isFocused;
         openChat.Enable();
-        send.onClick.AddListener(Send);
+        send.onClick.AddListener(() => Send(fromKeyboard: false));
         input.onSelect.AddListener(_ =>
         {
             requestedEditFrame = Time.frameCount;
@@ -110,18 +119,22 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         input.onSubmit.AddListener(_ =>
         {
             focusRequested = true;
-            Send();
+            Send(fromKeyboard: true);
         });
         dealer.onValueChanged.AddListener(_ =>
         {
             RefreshComposer();
-            if (!recordsOpen && pendingId == null) input.ActivateInputField();
+            if (recordsOpen || pendingId != null) return;
+            input.selectionStringAnchorPosition = input.selectionStringFocusPosition = input.text.Length;
+            focusRequested = true;
         });
         input.onValueChanged.AddListener(_ =>
         {
             deliveryUnconfirmed = false;
             RefreshComposer();
         });
+        input.onFocusSelectAll = false;
+        input.resetOnDeActivation = false;
         input.restoreOriginalTextOnEscape = false;
         panel.SetActive(false);
     }
@@ -135,7 +148,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         originalPanel = panel.GetComponent<Graphic>();
         originalPanel.color = Play2UGui.Hex("152420");
         marketDock = Play2UGui.Panel("Market Chat Dock", panelRect.parent, Vector2.zero, Vector2.zero,
-            Play2UGui.Hex("253629"));
+            Play2UGui.Hex("171E1A"));
         marketDock.SetAsFirstSibling();
         marketDock.anchorMin = Vector2.zero;
         marketDock.anchorMax = Vector2.up;
@@ -143,10 +156,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         marketDock.offsetMax = new Vector2(DockWidth, -Play2TableHud.VillageBarHeight);
         marketDock.gameObject.SetActive(false);
         marketPanel = Play2UGui.Fill("Market Chat Surface", panelRect);
-        Play2HudArt.Apply(Play2UGui.Image(marketPanel, Color.white, true), "MarketPanel");
-        var panelShadow = marketPanel.gameObject.AddComponent<Shadow>();
-        panelShadow.effectColor = Play2UGui.Hex("28382271");
-        panelShadow.effectDistance = new Vector2(0, -3);
+        Play2UGui.Image(marketPanel, Play2UGui.Hex("1C2420"), true);
 
         scrollRect = (RectTransform)scroll.transform;
         scroll.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
@@ -172,7 +182,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         var tabRect = (RectTransform)chatTab.transform;
         tabRect.anchorMin = tabRect.anchorMax = tabRect.pivot = Vector2.up;
         tabRect.anchoredPosition = new Vector2(3, -3);
-        var label = Play2UGui.Text("Chat Heading", panelRect, "채팅", new Vector2(21, -4), new Vector2(61, 30),
+        var label = Play2UGui.Text("Chat Heading", panelRect, "대화", new Vector2(21, -4), new Vector2(61, 30),
             16, ChatText, Font, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
         label.rectTransform.anchorMin = label.rectTransform.anchorMax = label.rectTransform.pivot = Vector2.up;
         label.rectTransform.anchoredPosition = new Vector2(21, -4);
@@ -189,7 +199,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             13, Play2UGui.Gold, Font, TextAlignmentOptions.MidlineRight);
         hint.rectTransform.anchorMin = hint.rectTransform.anchorMax = Vector2.one;
         closeHint = hint.gameObject;
-        var history = Play2HudArt.Button("History", panelRect, "채택 기록", Vector2.zero, new Vector2(90, 27),
+        var history = Play2HudArt.Button("History", panelRect, "판 기록", Vector2.zero, new Vector2(90, 27),
             "ActionRow", Play2UGui.Cream, Font, ToggleHistory, 14);
         history.targetGraphic.color = Color.clear;
         var header = (RectTransform)history.transform;
@@ -227,9 +237,9 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         composer.anchorMin = Vector2.zero;
         composer.anchorMax = Vector2.right;
         composer.offsetMin = new Vector2(0, 0);
-        composer.offsetMax = new Vector2(0, 101);
+        composer.offsetMax = new Vector2(0, 92);
         composerSurface = composer.GetComponent<Image>();
-        var composerEdge = Play2UGui.Panel("Composer Edge", composer, Vector2.zero, Vector2.zero, Play2UGui.Hex("F5B96C80"));
+        var composerEdge = Play2UGui.Panel("Composer Edge", composer, Vector2.zero, Vector2.zero, Play2HudArt.MarketEdge);
         composerEdge.anchorMin = Vector2.up;
         composerEdge.anchorMax = Vector2.one;
         composerEdge.offsetMin = new Vector2(12, -1);
@@ -257,15 +267,15 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         var dealerRect = (RectTransform)dealer.transform;
         dealerRect.SetParent(composer, false);
         dealerRect.anchorMin = dealerRect.anchorMax = dealerRect.pivot = Vector2.zero;
-        dealerRect.anchoredPosition = new Vector2(12, 61);
-        dealerRect.sizeDelta = new Vector2(111, 29);
+        dealerRect.anchoredPosition = new Vector2(12, 56);
+        dealerRect.sizeDelta = new Vector2(104, 25);
         foreach (Transform child in dealerRect) child.gameObject.SetActive(false);
         dealer.graphic = null;
         dealer.transition = UnityEngine.UI.Selectable.Transition.None;
         dealer.navigation = new Navigation { mode = Navigation.Mode.None };
         dealerBackground = Play2UGui.Image(Play2UGui.Fill("Request Mode", dealerRect), Play2UGui.PineInset, true);
         dealer.targetGraphic = dealerBackground;
-        dealerLabel = Play2UGui.Text("Request Label", dealerRect, "딜러 요청", Vector2.zero, new Vector2(103, 27),
+        dealerLabel = Play2UGui.Text("Request Label", dealerRect, "딜러 요청", Vector2.zero, new Vector2(100, 24),
             14, ChatText, Font, style: FontStyles.Bold);
         requestHint = Play2UGui.Text("Request Hint", composer, "", Vector2.zero, Vector2.zero,
             13, ChatText, Font, TextAlignmentOptions.MidlineLeft);
@@ -274,14 +284,15 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         var hintRect = requestHint.rectTransform;
         hintRect.anchorMin = Vector2.zero;
         hintRect.anchorMax = Vector2.right;
-        hintRect.offsetMin = new Vector2(131, 61);
-        hintRect.offsetMax = new Vector2(-12, 90);
+        hintRect.offsetMin = new Vector2(124, 56);
+        hintRect.offsetMax = new Vector2(-12, 81);
         var sendRect = (RectTransform)send.transform;
         sendRect.SetParent(composer, false);
         sendRect.anchorMin = sendRect.anchorMax = sendRect.pivot = Vector2.right;
         sendRect.anchoredPosition = new Vector2(-12, 12f);
         sendRect.sizeDelta = new Vector2(68, 41);
         send.targetGraphic = Play2HudArt.Skin(send.targetGraphic, "PlayingSend");
+        send.targetGraphic.raycastTarget = true;
         sendLabel = send.GetComponentInChildren<TMP_Text>();
         sendLabel.font = Font;
         sendLabel.color = ChatText;
@@ -371,6 +382,12 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         UpdateUnread();
         if (composing != IsTyping) SetComposing(IsTyping);
         UpdateRequestResult();
+        if (pendingId != null && Time.unscaledTime - pendingSince >= 10f)
+        {
+            pendingId = pendingText = null;
+            deliveryUnconfirmed = true;
+            RefreshComposer();
+        }
         if (dealerReceiptUntil > 0 && Time.unscaledTime >= dealerReceiptUntil)
         {
             dealerReceiptUntil = 0;
@@ -432,10 +449,10 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         marketDock.gameObject.SetActive(village && panel.activeSelf);
         marketHeader.gameObject.SetActive(village);
         chatLayout.spacing = RowSpacing;
-        sendLabel.color = village ? Play2HudArt.MarketLightText : ChatText;
-        unreadLabel.color = village ? Play2HudArt.MarketLightText : Play2UGui.Gold;
+        sendLabel.color = village ? Play2HudArt.MarketInk : ChatText;
+        unreadLabel.color = village ? Play2HudArt.MarketInk : Play2UGui.Gold;
         Play2HudArt.Apply(composerSurface, village ? "MarketMoss" : "PinePanel");
-        unreadButton.targetGraphic.color = village ? Play2UGui.Hex("466C4C") : Play2UGui.PineInset;
+        unreadButton.targetGraphic.color = village ? Play2UGui.Hex("36433A") : Play2UGui.PineInset;
         var history = (RectTransform)historyLabel.transform.parent;
         history.anchorMin = history.anchorMax = new Vector2(village ? 0 : .5f, 1);
         history.anchoredPosition = new Vector2(village ? 95 : 0, -19);
@@ -465,7 +482,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         inputFocus.enabled = value;
         if (inputBackground != null)
             inputBackground.color = village
-                ? value ? Color.white : Play2UGui.Hex("FFF9E6")
+                ? value ? Play2UGui.Hex("19221C") : Play2UGui.Hex("121915")
                 : value ? Play2UGui.Hex("24383B") : Play2UGui.Hex("0E191C");
         StyleTabs();
     }
@@ -477,19 +494,18 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         unreadButton.gameObject.SetActive(shownUnread > 0 && (!village || !composing));
         chatUnderline.gameObject.SetActive(village);
         chatUnderline.anchoredPosition = new Vector2(recordsOpen ? 95 : 27, -35);
-        var inactive = Play2UGui.Hex("D4DCC1");
-        chatHeading.color = village ? recordsOpen ? inactive : Play2HudArt.MarketLightText : ChatText;
-        historyLabel.color = village ? recordsOpen ? Play2HudArt.MarketLightText : inactive : ChatText;
+        chatHeading.color = village ? recordsOpen ? Play2HudArt.MarketMuted : Play2HudArt.MarketInk : ChatText;
+        historyLabel.color = village ? recordsOpen ? Play2HudArt.MarketInk : Play2HudArt.MarketMuted : ChatText;
     }
 
     private void ApplyLayout()
     {
         panelRect.anchorMin = Vector2.zero;
         panelRect.anchorMax = Vector2.up;
-        panelRect.offsetMin = village ? new Vector2(12, 12) : Vector2.zero;
-        panelRect.offsetMax = village ? new Vector2(DockWidth - 12, -Play2TableHud.VillageBarHeight - 12) : new Vector2(DockWidth, 0);
-        scrollRect.offsetMin = new Vector2(village ? 8 : 12, 108);
-        scrollRect.offsetMax = new Vector2(village ? -13 : -23, -42);
+        panelRect.offsetMin = Vector2.zero;
+        panelRect.offsetMax = new Vector2(DockWidth, village ? -Play2TableHud.VillageBarHeight : 0);
+        scrollRect.offsetMin = new Vector2(12, 99);
+        scrollRect.offsetMax = new Vector2(village ? -17 : -23, -44);
         SetComposing(composing);
         scrollbarRail.gameObject.SetActive(true);
     }
@@ -528,7 +544,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             dealerReceiptUntil = 0;
             requestHand = requestText = null;
             visibleRecords = -1;
-            foreach (var row in rows) row.root.gameObject.SetActive(false);
+            foreach (var row in rows) row.Root.gameObject.SetActive(false);
             input.SetTextWithoutNotify("");
             dealer.SetIsOnWithoutNotify(false);
             SetComposing(false);
@@ -581,7 +597,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
                 SetRow(allowed.Count + i, "고발", $"{Name(verdict.accuser)} → {Name(verdict.target)}  {outcome}");
             }
             if (count == 0) SetRow(0, "딜러", "아직 채택된 문장이나 고발이 없어요.");
-            for (int i = Mathf.Max(1, count); i < rows.Count; i++) rows[i].root.gameObject.SetActive(false);
+            for (int i = Mathf.Max(1, count); i < rows.Count; i++) rows[i].Root.gameObject.SetActive(false);
             RestoreScroll(false, 0);
             scroll.verticalNormalizedPosition = 1;
             return;
@@ -596,7 +612,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         if (keepScroll && firstMessage >= 0 && oldest > firstMessage)
         {
             int removed = (int)System.Math.Min(rows.Count, oldest - firstMessage);
-            for (int i = 0; i < removed; i++) offset -= rows[i].root.rect.height + RowSpacing;
+            for (int i = 0; i < removed; i++) offset -= rows[i].Root.rect.height + RowSpacing;
             offset = Mathf.Max(0, offset);
         }
         firstMessage = oldest;
@@ -606,7 +622,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             var entry = entries[i];
             SetRow(i, Name(entry.seat), Play2TableReactions.Describe(entry.text, packet), entry.seat);
         }
-        for (int i = entries.Length; i < rows.Count; i++) rows[i].root.gameObject.SetActive(false);
+        for (int i = entries.Length; i < rows.Count; i++) rows[i].Root.gameObject.SetActive(false);
         RestoreScroll(keepScroll, offset);
     }
 
@@ -616,68 +632,79 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     {
         if (index == rows.Count) rows.Add(CreateMessageRow());
         var row = rows[index];
-        row.seat = seat;
-        rows[index] = row;
-        row.speaker.text = seat > 0 && seat == packet?.viewerSeat ? "나" : name;
-        row.text.text = text;
+        row.Seat = seat;
+        row.Speaker.text = seat > 0 && seat == packet?.viewerSeat ? "나" : name;
+        row.Text.text = text;
         PaintRow(row);
-        row.root.gameObject.SetActive(true);
+        row.Root.gameObject.SetActive(true);
     }
 
-    private void PaintRow((RectTransform root, TMP_Text speaker, TMP_Text text, int seat) row)
+    private void PaintRow(MessageRow row)
     {
-        var surface = row.root.GetComponent<Image>();
-        var layout = row.root.GetComponent<HorizontalLayoutGroup>();
-        layout.padding.left = village ? 8 : 0;
-        layout.padding.right = village ? 8 : 0;
-        Play2HudArt.Apply(surface, "MarketPaper");
-        bool own = row.seat > 0 && row.seat == packet?.viewerSeat;
-        surface.color = village ? Play2UGui.Hex(own ? "FBECC9" : "FFF9E6") : Color.clear;
-        row.speaker.color = village
-            ? own ? Play2HudArt.MarketBrown : Play2HudArt.MarketInk
-            : own ? Play2UGui.Gold : GuestText;
-        row.text.color = village ? Play2HudArt.MarketInk : ChatText;
+        bool own = !recordsOpen && row.Seat > 0 && row.Seat == packet?.viewerSeat;
+        row.Line.childAlignment = own ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
+        row.Speaker.transform.SetSiblingIndex(own ? 1 : 0);
+        row.Speaker.alignment = own ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
+        row.SpeakerSize.minWidth = row.SpeakerSize.preferredWidth = own ? 22 : 42;
+        row.Speaker.color = own ? Play2HudArt.MarketAccent : Play2HudArt.MarketMuted;
+        row.Bubble.color = own ? Play2UGui.Hex("344C3A") : Play2UGui.Hex("2B352F");
+        if (!village) row.Bubble.color = own ? Play2UGui.Hex("305246") : Play2UGui.Hex("253737");
+        row.Text.color = village ? Play2HudArt.MarketInk : ChatText;
+
+        float width = Mathf.Clamp(
+            row.Text.GetPreferredValues(row.Text.text, 1000, 1000).x + 16f,
+            34f, own ? 194f : 174f);
+        row.BubbleSize.minWidth = row.BubbleSize.preferredWidth = width;
+        row.BubbleSize.preferredHeight = Mathf.Max(28f,
+            Mathf.Ceil(row.Text.GetPreferredValues(row.Text.text, width - 16f, 10000f).y) + 10f);
     }
 
-    private (RectTransform root, TMP_Text speaker, TMP_Text text, int seat) CreateMessageRow()
+    private MessageRow CreateMessageRow()
     {
         var root = Play2UGui.Rect("Chat Message", scroll.content, Vector2.zero, Vector2.zero);
-        Play2UGui.Image(root, Color.clear);
         var line = root.gameObject.AddComponent<HorizontalLayoutGroup>();
-        line.childAlignment = TextAnchor.UpperLeft;
         line.childControlWidth = line.childControlHeight = true;
         line.childForceExpandWidth = line.childForceExpandHeight = false;
-        line.spacing = 6;
+        line.padding = new RectOffset(3, 3, 0, 0);
+        line.spacing = 5;
 
-        var speaker = Play2UGui.Text("Speaker", root, "", Vector2.zero, Vector2.zero, 15,
-            Play2UGui.Hex("ADCFCA"), Font, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        var nameLayout = speaker.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
-        nameLayout.minWidth = nameLayout.preferredWidth = 64;
-        nameLayout.preferredHeight = 25;
+        var speaker = Play2UGui.Text("Speaker", root, "", Vector2.zero, Vector2.zero, 14,
+            Play2HudArt.MarketMuted, Font, TextAlignmentOptions.TopLeft, FontStyles.Bold);
+        speaker.margin = new Vector4(0, 6, 0, 0);
         speaker.richText = false;
         speaker.textWrappingMode = TextWrappingModes.NoWrap;
         speaker.overflowMode = TextOverflowModes.Ellipsis;
         Play2HudArt.Fit(speaker, 11);
-        var text = Play2UGui.Text("Message", root, "", Vector2.zero, Vector2.zero, 17, ChatText, Font,
-            TextAlignmentOptions.Left);
-        text.margin = new Vector4(0, 3, 0, 0);
+        var speakerSize = speaker.gameObject.AddComponent<LayoutElement>();
+        speakerSize.preferredHeight = 25;
+
+        var bubble = Play2HudArt.Plate("Message Bubble", root, Vector2.zero, Vector2.zero, "MarketButton");
+        var bubbleSize = bubble.gameObject.AddComponent<LayoutElement>();
+        var text = Play2UGui.Text("Message", bubble, "", Vector2.zero, Vector2.zero, 16,
+            ChatText, Font, TextAlignmentOptions.MidlineLeft);
         text.richText = false;
-        var textLayout = text.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
-        textLayout.minWidth = 0;
-        textLayout.preferredWidth = 0;
-        textLayout.minHeight = 25;
-        textLayout.flexibleWidth = 1;
-        return (root, speaker, text, 0);
+        text.rectTransform.anchorMin = Vector2.zero;
+        text.rectTransform.anchorMax = Vector2.one;
+        text.rectTransform.offsetMin = new Vector2(8, 4);
+        text.rectTransform.offsetMax = new Vector2(-8, -4);
+        return new MessageRow
+        {
+            Root = root, Line = line, Speaker = speaker, SpeakerSize = speakerSize,
+            Bubble = bubble.GetComponent<Image>(), BubbleSize = bubbleSize, Text = text
+        };
     }
 
-    private void Send()
+    private void Send(bool fromKeyboard)
     {
         if (packet?.hasGame != true || !send.interactable || string.IsNullOrWhiteSpace(input.text)) return;
-        // IME Return may finish a Korean syllable before it means "send".
-        if (!string.IsNullOrEmpty(Input.compositionString)) return;
+        // A Korean IME may consume Return to confirm the current syllable.
+        // The mouse path already commits composition when the input loses focus.
+        if (fromKeyboard && !string.IsNullOrEmpty(Input.compositionString)) return;
         focusRequested = true;
-        bool toDealer = dealer.isOn;
+        bool toDealer = dealer.isOn && canRequest;
+        requestExpiredOnSend = dealer.isOn && !toDealer;
         dealerReceiptUntil = 0;
+        pendingSince = Time.unscaledTime;
         pendingId = System.Guid.NewGuid().ToString("N");
         pendingText = input.text;
         RefreshComposer();
@@ -688,8 +715,9 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             windowId = toDealer ? packet.ownUtterances.windowId : null
         }))
         {
+            if (pendingId == null) return;
             pendingId = pendingText = null;
-            RefreshComposer();
+            ShowDealerFeedback("전송 실패, 다시 시도");
         }
     }
 
@@ -711,8 +739,18 @@ public sealed class Play2ChatCanvas : MonoBehaviour
                 dealerFeedback = "요청 종료, 채팅만 전송됨";
                 dealerReceiptUntil = Time.unscaledTime + 4f;
             }
+            else if (requestExpiredOnSend)
+            {
+                dealerFeedback = "요청 종료, 일반 채팅 전송됨";
+                dealerReceiptUntil = Time.unscaledTime + 4f;
+            }
             input.SetTextWithoutNotify("");
             dealer.SetIsOnWithoutNotify(false);
+        }
+        else
+        {
+            dealerFeedback = "전송 실패, 다시 시도";
+            dealerReceiptUntil = Time.unscaledTime + 4f;
         }
         pendingId = pendingText = null;
         deliveryUnconfirmed = false;
@@ -728,20 +766,20 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         bool expired = dealer.isOn && !canRequest;
         input.readOnly = pending;
         dealer.interactable = !pending && (canRequest || dealer.isOn);
-        send.interactable = !pending && !expired && !string.IsNullOrWhiteSpace(input.text);
+        send.interactable = !pending && !string.IsNullOrWhiteSpace(input.text);
         sendLabel.text = pending ? "전송 중" : "전송";
-        sendLabel.color = village ? send.interactable ? Play2HudArt.MarketLightText : Play2HudArt.MarketInk : ChatText;
+        sendLabel.color = village && !send.interactable ? Play2HudArt.MarketMuted : ChatText;
         if (send.targetGraphic != null)
             send.targetGraphic.color = village
-                ? send.interactable ? Play2UGui.Hex("386044") : Play2UGui.Hex("D7CCA9")
+                ? send.interactable ? Play2UGui.Hex("496751") : Play2UGui.Hex("29352D")
                 : send.interactable ? Play2UGui.Hex("3F6657") : Play2UGui.Hex("354543");
-        requestHint.color = dealer.isOn ? Play2UGui.Hex("FFE0A2") : Play2UGui.Hex("E9EBD7");
+        requestHint.color = dealer.isOn ? Play2HudArt.MarketAccent : Play2HudArt.MarketMuted;
         requestHint.text = pending ? "전송 확인 중"
-            : expired ? "요청을 끄면 일반 채팅"
-            : deliveryUnconfirmed ? "대화에서 전송 확인"
-            : dealer.isOn ? "공개 채팅에도 표시"
+            : deliveryUnconfirmed ? "전송 여부를 확인해 주세요"
             : dealerReceiptUntil > 0 ? dealerFeedback
-            : canRequest ? "단계당 한 번" : "일반 채팅 가능";
+            : expired ? "지금 보내면 일반 채팅"
+            : dealer.isOn ? "공개 채팅에도 표시"
+            : canRequest ? "단계당 한 번" : "";
         if (input.placeholder is TMP_Text placeholder)
             placeholder.text = dealer.isOn ? "예: 8 한 장만" : "Enter로 대화하기";
         bool finished = packet?.game != null && (packet.game.hasResult || packet.game.street >= (int)HoldemStreet.River);
@@ -751,7 +789,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         if (village)
         {
             Play2HudArt.Apply(dealerBackground, dealer.isOn ? "MarketPrimary" : canRequest ? "MarketButton" : "MarketSeat");
-            dealerLabel.color = canRequest || dealer.isOn ? Play2HudArt.MarketInk : Play2HudArt.MarketMuted;
+            dealerLabel.color = dealer.isOn ? Play2HudArt.MarketActionInk
+                : canRequest ? Play2HudArt.MarketInk : Play2HudArt.MarketMuted;
         }
         else
         {

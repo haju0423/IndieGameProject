@@ -2,8 +2,8 @@ using UnityEngine;
 
 internal sealed class Play2TableAudio : MonoBehaviour
 {
-    private AudioSource source, music;
-    private AudioClip chip, card, flip, turn, result, check, fold, caught, missed, shutter;
+    private AudioSource source, music, showdownMusic;
+    private AudioClip chip, card, flip, turn, result, check, fold, caught, missed, shutter, showdownStart;
     private float lastCard = -1, lastFlip = -1, lastCheck = -1, lastFold = -1;
 
     private void Awake()
@@ -23,12 +23,9 @@ internal sealed class Play2TableAudio : MonoBehaviour
         missed = Resources.Load<AudioClip>("TableAudio/IGC/AccusationFail");
         shutter = Resources.Load<AudioClip>("TableAudio/PhotoShutter");
 
-        music = gameObject.AddComponent<AudioSource>();
-        music.playOnAwake = false;
-        music.spatialBlend = 0;
-        music.loop = true;
-        music.volume = 0f;
-        music.clip = Resources.Load<AudioClip>("TableAudio/IGC/MountainVillage");
+        showdownStart = Resources.Load<AudioClip>("TableAudio/ShowdownStart");
+        music = CreateMusicSource("TableAudio/IGC/MountainVillage");
+        showdownMusic = CreateMusicSource("TableAudio/ShowdownMusic");
     }
 
     private float lastChip = -1f;
@@ -73,12 +70,31 @@ internal sealed class Play2TableAudio : MonoBehaviour
         Play(flip, .34f);
     }
 
-    internal void SetVillageMusic(bool audible)
+    internal void BeginShowdown() => Play(showdownStart, .75f);
+
+    internal void SetMusic(bool village, bool showdown)
     {
-        if (music.clip == null) return;
-        if (audible && !music.isPlaying) music.Play();
-        music.volume = Mathf.MoveTowards(music.volume, audible ? .16f : 0f, Time.unscaledDeltaTime * .32f);
-        if (!audible && music.volume <= 0f && music.isPlaying) music.Stop();
+        Fade(music, village && !showdown ? .16f : 0f);
+        Fade(showdownMusic, showdown ? .28f : 0f);
+    }
+
+    private AudioSource CreateMusicSource(string resource)
+    {
+        var track = gameObject.AddComponent<AudioSource>();
+        track.playOnAwake = false;
+        track.spatialBlend = 0;
+        track.loop = true;
+        track.volume = 0f;
+        track.clip = Resources.Load<AudioClip>(resource);
+        return track;
+    }
+
+    private static void Fade(AudioSource track, float volume)
+    {
+        if (track.clip == null) return;
+        if (volume > 0 && !track.isPlaying) track.Play();
+        track.volume = Mathf.MoveTowards(track.volume, volume, Time.unscaledDeltaTime * .46f);
+        if (volume == 0 && track.volume == 0 && track.isPlaying) track.Stop();
     }
 
     private void Play(AudioClip clip, float volume)
