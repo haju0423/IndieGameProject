@@ -27,6 +27,7 @@ internal sealed partial class Play2TableHud
         private bool viewingTable;
         private bool hadResult, hadOddChips;
         private const float PracticeReadSeconds = 4f;
+        private const float PracticeRevealSeconds = 8f;
         private float practiceSeconds;
         private bool autoAdvance, reviewHeld, offerSpectating;
         private string practiceAction;
@@ -278,7 +279,8 @@ internal sealed partial class Play2TableHud
                 viewingTable = game.hasResult && (game.isOver || automatic || game.result?.kind == (int)HoldemResultKind.Showdown);
                 autoAdvance = automatic;
                 reviewHeld = false;
-                practiceSeconds = PracticeReadSeconds;
+                practiceSeconds = foldOptions.gameObject.activeSelf || rabbitOptions.gameObject.activeSelf
+                    ? PracticeRevealSeconds : PracticeReadSeconds;
             }
             handId = game.handId;
             hadResult = game.hasResult;
@@ -444,7 +446,9 @@ internal sealed partial class Play2TableHud
                     : seat.awarded > 0 ? Play2UGui.Gold : Play2UGui.Hex("899A98");
                 background.color = village ? Play2UGui.Hex(seat.awarded > 0 ? "413A29" : "252E28")
                     : Play2UGui.Hex(seat.awarded > 0 ? "514930FF" : "243236FF");
-                for (int i = 0; i < hand.Length; i++) hand[i].Present(shown ? seat.visibleCards[i] : -1);
+                var handCards = shown ? seat.visibleCards : seat.shownFoldedCards;
+                for (int i = 0; i < hand.Length; i++)
+                    hand[i].Present(handCards?.Length == 2 ? handCards[i] : -1);
                 var ordered = shown ? Play2SettlementSummary.OrderedBestCards(seat) : Array.Empty<int>();
                 for (int i = 0; i < best.Length; i++) best[i].Present(shown ? ordered[i] : -1);
             }

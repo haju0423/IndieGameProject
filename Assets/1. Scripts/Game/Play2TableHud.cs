@@ -31,7 +31,7 @@ internal sealed partial class Play2TableHud
     private readonly RectTransform showdownCaption, photoCaption, photoNote, optionalReveal;
     private readonly UnityEngine.UI.Button showLeft, showRight, showBoth, rabbitButton;
     private readonly TextMeshProUGUI rabbitResult;
-    private string requestedRabbitFor;
+    private string requestedOptionalRevealFor;
     private readonly TextMeshProUGUI champion, placements, photoQuote;
     private float photoWidth;
     private readonly UnityEngine.UI.Button photoPose;
@@ -948,19 +948,21 @@ internal sealed partial class Play2TableHud
         if (packet?.game == null) return;
         var request = Command("show-folded");
         request.action = sides;
-        table.Submit(request);
+        if (table.Submit(request)) requestedOptionalRevealFor = packet.game.handId;
     }
 
     private void RevealRabbit()
     {
         if (packet?.game != null && table.Submit(Command("rabbit")))
-            requestedRabbitFor = packet.game.handId;
+            requestedOptionalRevealFor = packet.game.handId;
     }
 
     internal void TickPracticeAdvance(bool interacting)
     {
         if (!table.IsPractice || packet?.game == null || !wasSettlementReady) return;
-        bool halt = interacting || requestedRabbitFor == packet.game.handId || packet.game.isOver && table.FinaleBeat < Play2MatchFinale.Beat.Recap || handGuide.IsOpen || settings.IsOpen || packet.paused || table.ActionPending || table.IsDealing || table.IsBetting;
+        bool halt = interacting || packet.game.isOver && table.FinaleBeat < Play2MatchFinale.Beat.Recap
+            || handGuide.IsOpen || settings.IsOpen || packet.paused || table.ActionPending || table.IsDealing || table.IsBetting;
+        if (requestedOptionalRevealFor == packet.game.handId) settlementCard.StayForPhoto();
         settlementCard.TickPractice(halt, AdvanceHand);
     }
 

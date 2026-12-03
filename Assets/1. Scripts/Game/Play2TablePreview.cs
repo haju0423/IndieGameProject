@@ -512,7 +512,11 @@ public sealed class Play2TablePreview : MonoBehaviour
             if (showFaces && seat.visibleCards.Length < 2) continue;
             if (!dealtSeats.Add(seat.seat))
             {
-                if (folded) grips[player].Fold();
+                if (folded)
+                {
+                    grips[player].Fold();
+                    grips[player].ShowFoldedCards(seat.shownFoldedCards);
+                }
                 else if (revealed) grips[player].Reveal(seat.visibleCards[0], seat.visibleCards[1]);
                 continue;
             }
@@ -524,7 +528,11 @@ public sealed class Play2TablePreview : MonoBehaviour
             grips[player] = new Play2CardGrip(players[player], own ? seatCamera.transform : null,
                 tabletop, eyes[player], DealOrigin, firstCard, secondCard, delay, gap,
                 showFaces && game.board.Length == 0 && !game.hasResult, curvedPaper, tableAudio.CardSlide);
-            if (folded) grips[player].Fold(false);
+            if (folded)
+            {
+                grips[player].Fold(false);
+                grips[player].ShowFoldedCards(seat.shownFoldedCards);
+            }
             else if (revealed) grips[player].Reveal(seat.visibleCards[0], seat.visibleCards[1], false);
             else animationUntil = Mathf.Max(animationUntil, Time.time + delay + Play2CardGrip.Duration(gap, showFaces && game.board.Length == 0 && !game.hasResult));
         }

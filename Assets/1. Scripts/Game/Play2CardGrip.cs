@@ -37,6 +37,7 @@ internal sealed class Play2CardGrip
     private readonly Renderer viewArm;
     private float foldStarted = -1f;
     private bool folded, revealed, waitingToMuck;
+    private int[] shownFoldedCards;
     private bool inspect;
     private float inspection;
     internal bool IsInspecting => inspect;
@@ -404,6 +405,30 @@ internal sealed class Play2CardGrip
         Fold(animate);
     }
 
+    internal void ShowFoldedCards(int[] ids)
+    {
+        if (ids?.Length != 2 || revealed) return;
+        shownFoldedCards = ids;
+        if (folded) PlaceShownFoldedCards();
+    }
+
+    private void PlaceShownFoldedCards()
+    {
+        if (shownFoldedCards == null || revealed) return;
+        Place(first, 0);
+        Place(second, 1);
+
+        void Place(CardVisual card, int index)
+        {
+            int id = shownFoldedCards[index];
+            bool faceUp = id >= 0;
+            if (faceUp) Play2TablePreview.SetCardValue(card, id);
+            fronts[index].SetActive(faceUp);
+            Vector3 center = foldPile + lateral * (index == 0 ? -.054f : .054f) + Vector3.up * .003f;
+            card.transform.SetPositionAndRotation(center, faceUp ? Quaternion.LookRotation(-outward) : muckFacing);
+        }
+    }
+
     private Pose RelativeToFoldGrip(Transform card)
     {
         Quaternion inverse = Quaternion.Inverse(foldFrom.rotation);
@@ -540,6 +565,7 @@ internal sealed class Play2CardGrip
         heldGrip.BlendHeldPose(0f);
         if (viewModel != null) viewModel.SetActive(false);
         folded = true;
+        PlaceShownFoldedCards();
     }
 
     private void PutCardFaceDown(CardVisual card, int index)
