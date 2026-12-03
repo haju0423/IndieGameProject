@@ -33,6 +33,7 @@ internal sealed partial class Play2TableHud
     private readonly UnityEngine.UI.Button showLeft, showRight, showBoth;
     private readonly TextMeshProUGUI rabbitCaption;
     private float rabbitRequestAt = float.NegativeInfinity;
+    private bool rabbitInTableView;
     private const float RabbitFinaleReadSeconds = 6f;
     private string requestedOptionalRevealFor;
     private readonly TextMeshProUGUI champion, placements, photoQuote;
@@ -520,9 +521,9 @@ internal sealed partial class Play2TableHud
         accusationHand.text = handGuide.CurrentRank;
         if (settlementReady && (finale == Play2MatchFinale.Beat.None || portrait)) settlementCard.Present(packet, settlement, table.IsHost, table.IsPractice, table.WatchingPractice, actionPending, DisplayName);
         else settlementCard.Hide();
-        bool rabbitAvailable = game.hasResult && settlementReady && !tableCloseup
-            && (!group || finale == Play2MatchFinale.Beat.Recap);
-        table.PresentRabbit(rabbitAvailable ? game.rabbitCardCount : 0, game.rabbitCards, settlementCard.ViewingTable);
+        rabbitInTableView = !tableCloseup && (!group || finale == Play2MatchFinale.Beat.Recap);
+        table.PresentRabbit(game.hasResult && settlementReady ? game.rabbitCardCount : 0, game.rabbitCards,
+            rabbitInTableView && settlementCard.ViewingTable);
         turn.text = packet.paused ? "연결 대기 중" : table.WaitingToReveal ? "칩 모으는 중"
             : game.dealPending ? "딜러가 카드 준비 중"
             : game.revealPending || dealing && game.board.Length > 0 ? "카드 공개 중"
@@ -630,15 +631,7 @@ internal sealed partial class Play2TableHud
         if (packet == null || !root.gameObject.activeInHierarchy) return;
         var area = root.rect;
         AlignVillageChrome();
-        bool rabbitVisible = table.RabbitVisible;
-        rabbitCaption.transform.parent.gameObject.SetActive(rabbitVisible);
-        if (rabbitVisible)
-        {
-            var label = (RectTransform)rabbitCaption.transform.parent;
-            var point = table.RabbitLabelPoint;
-            label.anchoredPosition = new Vector2((point.x - .5f) * area.width, (point.y - .5f) * area.height - 14f);
-            rabbitCaption.text = table.RabbitRevealed ? "래빗헌팅  /  참고 카드" : "래빗헌팅  /  카드 클릭";
-        }
+        AlignRabbitCaption();
         float boardTop = (table.BoardTopViewportY - .5f) * area.height;
         turn.rectTransform.anchoredPosition = new Vector2(0, boardTop + 18f);
         bool closeup = table.ShowdownFocused;
@@ -947,6 +940,18 @@ internal sealed partial class Play2TableHud
 
     }
 
+    internal void AlignRabbitCaption()
+    {
+        bool visible = table.RabbitVisible && root.gameObject.activeInHierarchy;
+        var label = (RectTransform)rabbitCaption.transform.parent;
+        label.gameObject.SetActive(visible);
+        if (!visible) return;
+        var point = table.RabbitLabelPoint;
+        var area = root.rect;
+        label.anchoredPosition = new Vector2((point.x - .5f) * area.width, (point.y - .5f) * area.height - 14f);
+        rabbitCaption.text = table.RabbitRevealed ? "래빗헌팅  /  참고 카드" : "래빗헌팅  /  카드 클릭";
+    }
+
     private static string FormatShownCards(int[] cards) => string.Join("  ",
         cards.Where(card => card >= 0).Select(card => Play2HandGuide.CardText(Poker.Foundation.Card.FromId(card))));
 
@@ -960,7 +965,7 @@ internal sealed partial class Play2TableHud
 
     internal bool HandleRabbitPointer(bool blockActions)
     {
-        bool viewing = settlementCard.ViewingTable && !settings.IsOpen && !handGuide.IsOpen;
+        bool viewing = rabbitInTableView && settlementCard.ViewingTable && !settings.IsOpen && !handGuide.IsOpen;
         table.SetRabbitVisible(viewing);
         var mouse = Mouse.current;
         bool hover = viewing && !blockActions && packet?.paused == false && mouse != null && Application.isFocused

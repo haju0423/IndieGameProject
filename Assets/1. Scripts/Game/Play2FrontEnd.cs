@@ -46,6 +46,7 @@ public sealed class Play2FrontEnd : MonoBehaviour
     }
 
     internal void AlignTableLabels() => hud?.AlignTableLabels();
+    internal void AlignRabbitCaption() => hud?.AlignRabbitCaption();
 
     public void Present(HoldemRoomPacket packet, string status, bool blockActions = false)
     {

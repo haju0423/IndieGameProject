@@ -188,7 +188,7 @@ public sealed class Play2TablePreview : MonoBehaviour
             atmosphere.LightPortrait(state.game.sessionWinner);
             finale.Frame(state);
             rabbitCards.Animate(tableAudio.CardFlip);
-            frontEnd.AlignTableLabels();
+            frontEnd.AlignRabbitCaption();
             if (liveFinalHand && !tookPhoto && finale.Stage >= Play2MatchFinale.Beat.Portrait)
             {
                 tookPhoto = true;
@@ -520,15 +520,16 @@ public sealed class Play2TablePreview : MonoBehaviour
             bool own = seat.seat == viewer;
             int player = seat.seat - 1;
             bool folded = seat.status == (int)HoldemSeatStatus.Folded;
+            bool putDown = folded || game.rabbitCardCount > 0;
             bool revealed = IsHandShown(seat.seat) && Play2SettlementSummary.HasShowdownCards(seat);
             bool showFaces = own && !folded;
             if (showFaces && seat.visibleCards.Length < 2) continue;
             if (!dealtSeats.Add(seat.seat))
             {
-                if (folded)
+                if (putDown)
                 {
                     grips[player].Fold();
-                    grips[player].ShowFoldedCards(seat.shownFoldedCards);
+                    if (folded) grips[player].ShowFoldedCards(seat.shownFoldedCards);
                 }
                 else if (revealed) grips[player].Reveal(seat.visibleCards[0], seat.visibleCards[1]);
                 continue;
@@ -541,10 +542,10 @@ public sealed class Play2TablePreview : MonoBehaviour
             grips[player] = new Play2CardGrip(players[player], own ? seatCamera.transform : null,
                 tabletop, eyes[player], DealOrigin, firstCard, secondCard, delay, gap,
                 showFaces && game.board.Length == 0 && !game.hasResult, curvedPaper, tableAudio.CardSlide);
-            if (folded)
+            if (putDown)
             {
                 grips[player].Fold(false);
-                grips[player].ShowFoldedCards(seat.shownFoldedCards);
+                if (folded) grips[player].ShowFoldedCards(seat.shownFoldedCards);
             }
             else if (revealed) grips[player].Reveal(seat.visibleCards[0], seat.visibleCards[1], false);
             else animationUntil = Mathf.Max(animationUntil, Time.time + delay + Play2CardGrip.Duration(gap, showFaces && game.board.Length == 0 && !game.hasResult));
