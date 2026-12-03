@@ -238,15 +238,19 @@ namespace Poker.Foundation.Tests
             public int NextInt(int exclusiveMax) => 0;
         }
 
-        [TestCase(false, 100, BettingActionKind.Fold)]
-        [TestCase(true, 100, BettingActionKind.Call)]
-        [TestCase(false, 2, BettingActionKind.Call)]
-        public void PracticeBotPricesAnAllInAgainstItsOwnStack(bool aces, long opposingStack, BettingActionKind expected)
+        [TestCase(Rank.King, Rank.Eight, 100, PracticeStyle.Balanced, BettingActionKind.Fold)]
+        [TestCase(Rank.Ace, Rank.Ace, 100, PracticeStyle.Balanced, BettingActionKind.Call)]
+        [TestCase(Rank.King, Rank.Eight, 2, PracticeStyle.Balanced, BettingActionKind.Call)]
+        [TestCase(Rank.Ace, Rank.Nine, 100, PracticeStyle.Pressure, BettingActionKind.Call)]
+        [TestCase(Rank.Ace, Rank.Nine, 100, PracticeStyle.Selective, BettingActionKind.Fold)]
+        [TestCase(Rank.Seven, Rank.Two, 100, PracticeStyle.Pressure, BettingActionKind.Fold)]
+        public void PracticeBotPricesAnAllInAgainstItsOwnStack(Rank high, Rank low, long opposingStack,
+            PracticeStyle style, BettingActionKind expected)
         {
             var caller = new SeatId(1);
             var shover = new SeatId(2);
-            var first = new Card(aces ? Rank.Ace : Rank.King, Suit.Spades).Id;
-            var second = new Card(aces ? Rank.Ace : Rank.Eight, Suit.Clubs).Id;
+            var first = new Card(high, Suit.Spades).Id;
+            var second = new Card(low, Suit.Clubs).Id;
             var session = new HoldemSession(Guid.NewGuid(), HoldemLlmTableDealer.CreateConfig(),
                 ChipLedger.Create(new[] { new SeatChips(caller, 100), new SeatChips(shover, opposingStack) }),
                 new[] { caller, shover }, caller, new PracticeDeck(first, second));
@@ -258,7 +262,7 @@ namespace Poker.Foundation.Tests
             var view = session.GetSnapshot(caller);
             Assert.That(Enumerable.Range(0, 2).Select(view.GetOwnCard).Select(card => card.Id),
                 Is.EquivalentTo(new[] { first, second }));
-            var policy = new HoldemNpcPolicy(512);
+            var policy = new HoldemNpcPolicy(512, style);
             Assert.That(policy.Choose(view, new ChoiceRandom()).Kind, Is.EqualTo(expected));
         }
 
