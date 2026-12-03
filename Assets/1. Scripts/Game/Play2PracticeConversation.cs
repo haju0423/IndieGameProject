@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Poker.Application;
 using Poker.Foundation;
 using Poker.Transport;
@@ -13,6 +14,8 @@ internal sealed class Play2PracticeConversation
     private string handId;
     private int street = -1;
     private int speaker;
+    private readonly HashSet<int> spokenSeats = new HashSet<int>();
+    private readonly HashSet<int> attemptedSeats = new HashSet<int>();
     private readonly HoldemPracticeClues clues = new HoldemPracticeClues();
     private int lastPhrase = -1;
 
@@ -48,29 +51,48 @@ internal sealed class Play2PracticeConversation
             handId = game.handId;
             street = game.street;
             speaker = ChooseSpeaker(game, random);
+            spokenSeats.Clear();
+            attemptedSeats.Clear();
         }
-        if (game.currentSeat != speaker) return;
-        speaker = 0;
+        if (game.currentSeat <= 1 || spokenSeats.Count >= 2 || attemptedSeats.Contains(game.currentSeat)) return;
         if (!host.TryCreateProjection(connection, out var own) || !own.hasChat || own.paused
             || !own.game.hasLegal || own.viewerSeat != own.game.currentSeat) return;
 
         var seat = Array.Find(own.game.seats, s => s.viewer);
         if (seat?.visibleCards == null || seat.visibleCards.Length != 2) return;
+        attemptedSeats.Add(game.currentSeat);
+        bool mainSpeaker = game.currentSeat == speaker;
+        // Reserve a line for the originally selected seat while it still has a turn to play.
+        if (!mainSpeaker && spokenSeats.Count == 1 && speaker != 0 && !attemptedSeats.Contains(speaker)) return;
         bool moreCards = own.game.board.Length < 5 && street < (int)HoldemStreet.River;
         var window = own.ownUtterances;
-        bool ask = moreCards && dealerAvailable && window != null && window.canSubmit
+        bool ask = mainSpeaker && moreCards && dealerAvailable && window != null && window.canSubmit
             && (window.unlimitedMessages || window.remaining > 0) && random.NextInt(100) < 60;
         string line;
-        if (!moreCards) line = RiverTalk(own, random);
+        if (!mainSpeaker) line = TableTalk(own.game, random);
+        else if (!moreCards) line = RiverTalk(own, random);
         else if (!ask && random.NextInt(3) == 0)
             line = own.game.legal.call ? $"그 {own.game.legal.callAmount}칩이 그렇게 자신 있어?" : "다들 다음 장 기다리는 눈치인데.";
         else line = CardTalk(own, seat, random);
-        host.Dispatch(connection, new HoldemWireRequest {
+        if (host.Dispatch(connection, new HoldemWireRequest {
             protocol = HoldemRoomPacketMapper.ProtocolVersion, type = "chat",
             id = Guid.NewGuid().ToString("N"), sessionId = own.sessionId, handId = handId,
             version = own.game.version, street = street, text = line, toDealer = ask,
             windowId = ask ? window.windowId : null
-        });
+        }).Response.accepted) spokenSeats.Add(game.currentSeat);
+    }
+
+    private static string TableTalk(HoldemGamePacket game, IRandomSource random)
+    {
+        return (game.legal.call, random.NextInt(3)) switch
+        {
+            (true, 0) => $"그 {game.legal.callAmount}칩이면 다들 따라와?",
+            (true, 1) => "갑자기 조용해졌네. 다들 고민 중이야?",
+            (true, _) => "혼자만 자신 있는 표정인데?",
+            (false, 0) => "이번엔 누가 먼저 올릴까?",
+            (false, 1) => "다들 한 번 더 보고 싶은 눈치네.",
+            _ => "방금 멈칫한 사람 나만 봤어?"
+        };
     }
 
     private static int ChooseSpeaker(HoldemGamePacket game, IRandomSource random)

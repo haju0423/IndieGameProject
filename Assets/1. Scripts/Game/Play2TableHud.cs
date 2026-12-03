@@ -167,11 +167,11 @@ internal sealed partial class Play2TableHud
         handGuide = new Play2HandGuide(root, (RectTransform)parent, font);
         (sizing, betHand, target, betHeading, betAdjustments, allInOption) = BuildBetPicker(root, font);
         (accusation, accusationHand, suspectPlates, suspectNames) = BuildAccusationPicker(root, font);
-        showdownCaption = Play2HudArt.Plate("Showdown Caption", root, new Vector2(-190, 65), new Vector2(344, 82), "PlayingBadge");
-        showdownCaption.anchorMin = showdownCaption.anchorMax = Vector2.right;
-        showdownTitle = Play2UGui.Text("Showdown Title", showdownCaption, "", new Vector2(0, 13), new Vector2(317, 44),
+        showdownCaption = Play2HudArt.Plate("Showdown Caption", root, new Vector2(0, 100), new Vector2(280, 66), "PlayingBadge");
+        showdownCaption.anchorMin = showdownCaption.anchorMax = new Vector2(.5f, 0);
+        showdownTitle = Play2UGui.Text("Showdown Title", showdownCaption, "", new Vector2(0, 10), new Vector2(260, 35),
             37, Play2UGui.Gold, font, style: FontStyles.Bold);
-        showdownDetail = Play2UGui.Text("Showdown Detail", showdownCaption, "", new Vector2(0, -19), new Vector2(317, 25),
+        showdownDetail = Play2UGui.Text("Showdown Detail", showdownCaption, "", new Vector2(0, -17), new Vector2(260, 23),
             18, Play2UGui.Cream, font);
         showdownTitle.richText = showdownDetail.richText = false;
         Play2HudArt.Fit(showdownTitle, 16);
@@ -319,7 +319,8 @@ internal sealed partial class Play2TableHud
         if (showingHands)
         {
             showdownTitle.text = "쇼다운";
-            showdownDetail.text = table.RevealingSeat > 0 ? $"{Name(table.RevealingSeat)} 패 공개" : "패 공개";
+            var revealing = game.seats.FirstOrDefault(seat => seat.seat == table.RevealingSeat);
+            showdownDetail.text = revealing == null ? "패 공개" : $"{Name(revealing.seat)}  {string.Join("   ", revealing.visibleCards.Select(id => Play2HandGuide.CardText(Poker.Foundation.Card.FromId(id))))}";
         }
         else if (showingAwards)
         {
@@ -526,7 +527,8 @@ internal sealed partial class Play2TableHud
         if (packet == null || !root.gameObject.activeInHierarchy) return;
         var area = root.rect;
         AlignVillageChrome();
-        turn.rectTransform.anchoredPosition = new Vector2(0, (table.BoardTopViewportY - .5f) * area.height + 18f);
+        float boardTop = (table.BoardTopViewportY - .5f) * area.height;
+        turn.rectTransform.anchoredPosition = new Vector2(0, boardTop + 18f);
         for (int i = 0; i < seatPanels.Length; i++)
         {
             var plate = seatPanels[i];

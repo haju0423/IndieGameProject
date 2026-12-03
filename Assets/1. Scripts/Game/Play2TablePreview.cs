@@ -47,7 +47,7 @@ public sealed class Play2TablePreview : MonoBehaviour
     [SerializeField] private Play2FrontEnd frontEnd;
     [SerializeField] private GameObject[] emoteCharacters;
 
-    private const float BoardScale = 1.82f, BoardTilt = 18f, BoardZ = -.045f;
+    private const float BoardScale = 1.62f, BoardSpacing = .149f, BoardTilt = 18f, BoardZ = -.045f;
     private static float BoardEdgeRise => .060f * BoardScale * Mathf.Sin(BoardTilt * Mathf.Deg2Rad);
     private const float BoardSlideDuration = .36f, BoardBackHold = .7f, BoardFlipDuration = .27f;
     private const float ReadBoardBetweenStreets = .46f;
@@ -298,6 +298,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         chips?.RestoreFlinch();
         foreach (var pose in postures) pose?.Restore();
         SetState(session.State);
+        tableAudio.SetVillageMusic(state?.hasGame == true && !atmosphere.IsIndoor);
         AdvanceShowdown();
         if (IsPractice && !IsDealing && Time.time >= nextPreviewAction
             && !frontEnd.WaitingForSpectatorRequest() && session.PlayPreviewOpponent())
@@ -412,7 +413,7 @@ public sealed class Play2TablePreview : MonoBehaviour
             bool own = seat.seat == viewer;
             int player = seat.seat - 1;
             bool folded = seat.status == (int)HoldemSeatStatus.Folded;
-            bool revealed = IsHandShown(seat.seat) && Play2SettlementSummary.IsPublicHand(seat);
+            bool revealed = IsHandShown(seat.seat) && Play2SettlementSummary.HasShowdownCards(seat);
             bool showFaces = own && !folded;
             if (showFaces && seat.visibleCards.Length < 2) continue;
             if (!dealtSeats.Add(seat.seat))
@@ -496,7 +497,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         int next = revealOrder[openedHands++];
         var seat = state.game.seats.First(s => s.seat == next);
         grips[next - 1]?.Reveal(seat.visibleCards[0], seat.visibleCards[1]);
-        tableAudio.CardSlide();
+        tableAudio.CardFlip();
         beatUntil = Time.unscaledTime + (openedHands == revealOrder.Length ? LastHandReadTime : BetweenHandReveals);
     }
 
@@ -579,7 +580,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         Quaternion boardFacing = Quaternion.Euler(0f, SeatEye.eulerAngles.y, 0f);
         // Rest the near edge on the felt and raise the far edge towards this seat.
         Quaternion shown = boardFacing * Quaternion.Euler(-BoardTilt, 0, 0);
-        Vector3 end = boardFacing * new Vector3((index - 2) * .164f, .004f + BoardEdgeRise, BoardZ);
+        Vector3 end = boardFacing * new Vector3((index - 2) * BoardSpacing, .004f + BoardEdgeRise, BoardZ);
         pose.localScale = Vector3.one * BoardScale;
         if (animate)
         {
@@ -600,6 +601,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         front.enabled = true;
         if (animate)
         {
+            tableAudio.CardFlip();
             var back = pose.localRotation;
             var from = pose.localPosition;
             for (float t = 0; t < 1; t += Time.deltaTime / BoardFlipDuration)

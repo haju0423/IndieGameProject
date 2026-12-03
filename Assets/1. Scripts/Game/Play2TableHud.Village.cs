@@ -208,6 +208,8 @@ internal sealed partial class Play2TableHud
         var fill = seatPanels[i].GetComponent<Image>();
         var outline = seatOutlines[i];
         bool withStatus = hasTurn || won || !string.IsNullOrEmpty(state.text);
+        outline.effectDistance = hasTurn ? new Vector2(2, -2) : new Vector2(1, -1);
+        state.fontStyle = hasTurn ? FontStyles.Bold : FontStyles.Normal;
         if (!village)
         {
             seatPanels[i].sizeDelta = new Vector2(152, 56);
@@ -226,7 +228,7 @@ internal sealed partial class Play2TableHud
         }
 
         seatPanels[i].sizeDelta = new Vector2(166, 52);
-        Play2HudArt.Apply(fill, won ? "MarketPrimary" : "MarketSeat");
+        Play2HudArt.Apply(fill, hasTurn || won ? "MarketPrimary" : "MarketSeat");
         StyleText(label, new Vector2(82, 23), TextAlignmentOptions.MidlineLeft, Play2HudArt.MarketInk);
         StyleText(stack, new Vector2(59, 23), TextAlignmentOptions.MidlineRight, Play2HudArt.MarketMuted);
         label.rectTransform.anchoredPosition = new Vector2(-29, withStatus ? 9 : 0);

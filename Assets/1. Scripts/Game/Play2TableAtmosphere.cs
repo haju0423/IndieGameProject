@@ -28,6 +28,7 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
     private readonly float[] seatIntensity = new float[4];
     private float stageDim, targetDim;
     private bool indoor;
+    internal bool IsIndoor => indoor;
 
     internal void Initialize(Transform table, GameObject[] players, Transform[] eyes)
     {

@@ -18,7 +18,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     [SerializeField] private UnityEngine.UI.Toggle dealer;
     [SerializeField] private UnityEngine.UI.Button send;
 
-    internal const float DockWidth = 344f;
+    internal const float DockWidth = 306f;
     private float RowSpacing => village ? 4f : 1f;
     private static readonly Color ChatText = Play2UGui.Hex("F0E6CB");
     private static readonly Color GuestText = Play2UGui.Hex("ADCFCA");
@@ -105,8 +105,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         });
         input.onSubmit.AddListener(_ =>
         {
-            if (string.IsNullOrWhiteSpace(input.text)) focusRequested = true;
-            else Send();
+            focusRequested = true;
+            Send();
         });
         dealer.onValueChanged.AddListener(_ =>
         {
@@ -196,9 +196,12 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         chatUnderline = Play2UGui.Panel("Chat Tab Marker", panelRect, Vector2.zero, new Vector2(28, 3),
             Play2UGui.Hex("F5B96C"));
         chatUnderline.anchorMin = chatUnderline.anchorMax = Vector2.up;
-        var divider = Play2UGui.Panel("Chat Divider", panelRect, new Vector2(0, -35), new Vector2(302, 1f),
+        var divider = Play2UGui.Panel("Chat Divider", panelRect, Vector2.zero, Vector2.zero,
             Play2UGui.Hex("C1CEC22B"));
-        divider.anchorMin = divider.anchorMax = new Vector2(.5f, 1f);
+        divider.anchorMin = Vector2.up;
+        divider.anchorMax = Vector2.one;
+        divider.offsetMin = new Vector2(10, -36);
+        divider.offsetMax = new Vector2(-10, -35);
 
         scrollbarRail = Play2UGui.Panel("Scrollbar Rail", scrollRect, Vector2.zero, Vector2.zero, Play2UGui.PineInset);
         scrollbarRail.anchorMin = Vector2.right;
@@ -305,6 +308,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         recordsOpen = !recordsOpen;
         if (recordsOpen)
         {
+            focusRequested = false;
             input.DeactivateInputField();
             requestedEditFrame = -1;
         }
@@ -357,6 +361,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             && !RectTransformUtility.RectangleContainsScreenPoint(panelRect, mouse.position.ReadValue());
         if (keyboard?.escapeKey.wasPressedThisFrame == true || clickedOutside)
         {
+            focusRequested = false;
             var events = EventSystem.current;
             if (events != null && events.currentSelectedGameObject != null
                 && events.currentSelectedGameObject.transform.IsChildOf(panelRect))
@@ -386,7 +391,9 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         history.anchorMin = history.anchorMax = new Vector2(village ? 0 : .5f, 1);
         history.anchoredPosition = new Vector2(village ? 95 : 0, -19);
         chatHeading.rectTransform.anchoredPosition = new Vector2(village ? 13 : 21, -4);
-        ((RectTransform)unreadButton.transform).anchoredPosition = new Vector2(village ? 187 : 9, -5);
+        var unreadRect = (RectTransform)unreadButton.transform;
+        unreadRect.anchorMin = unreadRect.anchorMax = unreadRect.pivot = village ? Vector2.one : Vector2.up;
+        unreadRect.anchoredPosition = new Vector2(village ? -8 : 9, -5);
         StyleTabs();
         input.textComponent.color = village ? Play2HudArt.MarketInk : ChatText;
         if (input.placeholder is TMP_Text placeholder)
@@ -436,7 +443,11 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         var dealerRect = (RectTransform)dealer.transform;
         dealerRect.sizeDelta = new Vector2(village ? 92 : 123, 34);
         dealerLabel.rectTransform.sizeDelta = new Vector2(village ? 86 : 115, 30);
-        requestHint.rectTransform.anchoredPosition = new Vector2(village ? 205 : 238, 67);
+        var hint = requestHint.rectTransform;
+        hint.anchorMin = Vector2.zero;
+        hint.anchorMax = Vector2.right;
+        hint.offsetMin = new Vector2(village ? 111 : 142, 51.5f);
+        hint.offsetMax = new Vector2(-12, 82.5f);
         SetComposing(composing);
         scrollbarRail.gameObject.SetActive(true);
     }
@@ -621,6 +632,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         if (packet?.hasGame != true || !send.interactable || string.IsNullOrWhiteSpace(input.text)) return;
         // IME Return may finish a Korean syllable before it means "send".
         if (!string.IsNullOrEmpty(Input.compositionString)) return;
+        focusRequested = true;
         bool toDealer = dealer.isOn;
         dealerReceiptUntil = 0;
         pendingId = System.Guid.NewGuid().ToString("N");
@@ -660,7 +672,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         if (sendLabel == null) return;
         bool pending = pendingId != null;
         bool expired = dealer.isOn && !canRequest;
-        input.interactable = !pending;
+        input.readOnly = pending;
         dealer.interactable = !pending && (canRequest || dealer.isOn);
         send.interactable = !pending && !expired && !string.IsNullOrWhiteSpace(input.text);
         sendLabel.text = pending ? "전송 중" : "전송";
