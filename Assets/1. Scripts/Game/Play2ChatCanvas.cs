@@ -33,11 +33,6 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private Image composerSurface;
     private Image inputBackground;
     private Button chatTab;
-    // Seat IDs remain tied to the same characters when opponents move around the table.
-    private Texture2D portraitAtlas;
-    private static readonly Color[] SpeakerColors = {
-        Play2UGui.Hex("F2C194"), Play2UGui.Hex("BBD2ED"), Play2UGui.Hex("BED6AD"), Play2UGui.Hex("DAC6EA")
-    };
     private readonly List<MessageRow> rows = new();
     private sealed class MessageRow
     {
@@ -98,7 +93,6 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     internal void Initialize(Play2TablePreview owner)
     {
         table = owner;
-        portraitAtlas = Resources.Load<Texture2D>("ChatPortraits/SeatEmotes");
         roomSession = Play2RoomSession.Current;
         roomSession.ChatReceived += ReceiveChat;
         BuildLayout();
@@ -652,20 +646,13 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     {
         bool own = !recordsOpen && row.Seat > 0 && row.Seat == packet?.viewerSeat;
         row.Line.childAlignment = own ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
-        int portrait = row.Seat - 1;
-        bool showPortrait = !recordsOpen && portrait >= 0 && portrait < SpeakerColors.Length && portraitAtlas != null;
+        bool showPortrait = !recordsOpen && Play2HudArt.SetSeatPortrait(row.Portrait, row.Seat);
         row.Portrait.gameObject.SetActive(showPortrait);
         row.Portrait.enabled = showPortrait && row.ShowIdentity;
-        if (showPortrait)
-        {
-            row.Portrait.texture = portraitAtlas;
-            row.Portrait.uvRect = new Rect((portrait % 2) * .5f, portrait < 2 ? .5f : 0f, .5f, .5f);
-        }
         row.Portrait.transform.SetSiblingIndex(own ? 1 : 0);
         row.Speaker.gameObject.SetActive(row.ShowIdentity);
         row.Speaker.alignment = own ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
-        row.Speaker.color = row.Seat >= 1 && row.Seat <= SpeakerColors.Length
-            ? SpeakerColors[row.Seat - 1] : Play2HudArt.MarketMuted;
+        row.Speaker.color = Play2HudArt.SeatNameColor(row.Seat);
         row.Bubble.color = own ? Play2UGui.Hex("344C3A") : Play2UGui.Hex("2B352F");
         if (!village) row.Bubble.color = own ? Play2UGui.Hex("305246") : Play2UGui.Hex("253737");
         row.Text.color = village ? Play2HudArt.MarketInk : ChatText;

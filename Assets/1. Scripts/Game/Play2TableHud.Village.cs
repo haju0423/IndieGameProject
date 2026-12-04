@@ -10,6 +10,8 @@ internal sealed partial class Play2TableHud
     private static readonly Color SeatActing = Play2UGui.Hex("14292FEF");
     private static readonly Color SeatAwarded = Play2UGui.Hex("473F2BEA");
     private static readonly Color VillageTurn = Play2HudArt.MarketAccent;
+    private static readonly Color AllInFill = Play2UGui.Hex("F3A487"), AllInInk = Play2UGui.Hex("351E1A");
+    private static readonly Color WagerFill = Play2UGui.Hex("746042"), WagerInk = Play2UGui.Hex("FFF0D4");
 
     private bool village, themeChanged;
     private RectTransform topBar, potPanel, actionTray, phaseBadge;
@@ -132,45 +134,68 @@ internal sealed partial class Play2TableHud
         var label = seatLabels[i];
         var stack = seatStacks[i];
         var state = seatStates[i];
+        var portrait = seatPortraits[i];
+        var wagerBack = seatWagerBacks[i];
         var fill = seatPanels[i].GetComponent<Image>();
         var outline = seatOutlines[i];
         bool withStatus = hasTurn || won || !string.IsNullOrEmpty(state.text);
+        bool allIn = !own && state.text == "올인";
+        bool wager = allIn || (!own && (state.text.StartsWith("베팅 ", System.StringComparison.Ordinal)
+            || state.text.Contains("  |  베팅 ")));
         outline.effectDistance = hasTurn ? new Vector2(2, -2) : new Vector2(1, -1);
-        state.fontStyle = hasTurn ? FontStyles.Bold : FontStyles.Normal;
+        state.fontStyle = hasTurn || wager ? FontStyles.Bold : FontStyles.Normal;
+        state.fontSizeMax = wager ? 17 : 14;
+        portrait.enabled = !own && portrait.texture != null;
+        wagerBack.enabled = wager;
+        Color nameColor = Play2HudArt.SeatNameColor(i + 1);
         if (!village)
         {
             seatPanels[i].sizeDelta = new Vector2(152, 56);
-            StyleText(label, new Vector2(136, 20), TextAlignmentOptions.Center,
-                hasTurn || won ? Play2UGui.Gold : Play2UGui.Cream);
+            StyleText(label, new Vector2(104, 20), TextAlignmentOptions.Center, nameColor);
             StyleText(stack, new Vector2(144, 24), TextAlignmentOptions.Center, Play2UGui.Cream);
-            label.rectTransform.anchoredPosition = new Vector2(0, withStatus ? 16 : 12);
+            label.rectTransform.anchoredPosition = new Vector2(9, withStatus ? 16 : 12);
+            portrait.rectTransform.anchoredPosition = new Vector2(-55, label.rectTransform.anchoredPosition.y);
             stack.rectTransform.anchoredPosition = new Vector2(0, own ? 5 : withStatus ? -1 : -8);
             fill.color = own ? Color.clear : won ? SeatAwarded : hasTurn ? SeatActing : SeatIdle;
             state.rectTransform.anchoredPosition = new Vector2(0, -19);
             state.color = Play2UGui.Gold;
             seatTurns[i].color = Play2UGui.Gold;
+            seatTurns[i].rectTransform.anchoredPosition = new Vector2(own ? -94 : -69, 0);
             seatTurns[i].rectTransform.sizeDelta = new Vector2(3, 38);
-            state.rectTransform.sizeDelta = new Vector2(136, 17);
+            state.rectTransform.sizeDelta = new Vector2(136, 19);
             state.alignment = TextAlignmentOptions.Center;
             outline.effectColor = Play2UGui.Gold;
             outline.enabled = hasTurn && !own;
-            return;
+        }
+        else
+        {
+            seatPanels[i].sizeDelta = new Vector2(152, withStatus ? 52 : 34);
+            Play2HudArt.Apply(fill, "MarketSeat");
+            if (hasTurn || won) fill.color = Play2UGui.Hex("2E382DF8");
+            StyleText(label, new Vector2(63, 20), TextAlignmentOptions.MidlineLeft, nameColor);
+            StyleText(stack, new Vector2(45, 20), TextAlignmentOptions.MidlineRight, Play2HudArt.MarketMuted);
+            float nameRowY = withStatus ? 12 : 0;
+            label.rectTransform.anchoredPosition = new Vector2(-8, nameRowY);
+            stack.rectTransform.anchoredPosition = new Vector2(45, nameRowY);
+            portrait.rectTransform.anchoredPosition = new Vector2(-54, nameRowY);
+            StyleText(state, new Vector2(128, 19), TextAlignmentOptions.MidlineLeft,
+                hasTurn || won ? Play2HudArt.MarketAccent : Play2HudArt.MarketMuted);
+            state.rectTransform.anchoredPosition = new Vector2(0, -12);
+            seatTurns[i].color = VillageTurn;
+            seatTurns[i].rectTransform.anchoredPosition = new Vector2(-70, 0);
+            seatTurns[i].rectTransform.sizeDelta = new Vector2(2, 25);
+            outline.enabled = false;
         }
 
-        seatPanels[i].sizeDelta = new Vector2(138, withStatus ? 46 : 34);
-        Play2HudArt.Apply(fill, "MarketSeat");
-        if (hasTurn || won) fill.color = Play2UGui.Hex("2E382DF8");
-        StyleText(label, new Vector2(65, 20), TextAlignmentOptions.MidlineLeft, Play2HudArt.MarketInk);
-        StyleText(stack, new Vector2(50, 20), TextAlignmentOptions.MidlineRight, Play2HudArt.MarketMuted);
-        label.rectTransform.anchoredPosition = new Vector2(-23, withStatus ? 9 : 0);
-        stack.rectTransform.anchoredPosition = new Vector2(35, withStatus ? 9 : 0);
-        StyleText(state, new Vector2(116, 17), TextAlignmentOptions.MidlineLeft,
-            hasTurn || won ? Play2HudArt.MarketAccent : Play2HudArt.MarketMuted);
-        state.rectTransform.anchoredPosition = new Vector2(3, -12);
-        seatTurns[i].color = VillageTurn;
-        seatTurns[i].rectTransform.anchoredPosition = new Vector2(-64, 0);
-        seatTurns[i].rectTransform.sizeDelta = new Vector2(2, 25);
-        outline.enabled = false;
+        if (!wager) return;
+        float badgeWidth = allIn ? 47 : hasTurn ? 128 : 83;
+        float badgeCenter = village ? -64 + badgeWidth / 2 : 0;
+        float badgeY = village ? -12 : -19;
+        wagerBack.color = allIn ? AllInFill : WagerFill;
+        wagerBack.rectTransform.sizeDelta = new Vector2(badgeWidth, village ? 20 : 18);
+        wagerBack.rectTransform.anchoredPosition = new Vector2(badgeCenter, badgeY);
+        StyleText(state, new Vector2(badgeWidth - 8, 19), TextAlignmentOptions.Center, allIn ? AllInInk : WagerInk);
+        state.rectTransform.anchoredPosition = new Vector2(badgeCenter, badgeY);
     }
 
     private void DrawActionTheme(int index, bool enabled)

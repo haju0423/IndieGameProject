@@ -23,6 +23,8 @@ internal sealed partial class Play2TableHud
     private int oddsBoardCount = -1, oddsMask;
     private readonly TextMeshProUGUI showdownOddsHeading;
     private readonly TextMeshProUGUI[] seatStates = new TextMeshProUGUI[4];
+    private readonly UnityEngine.UI.RawImage[] seatPortraits = new UnityEngine.UI.RawImage[4];
+    private readonly UnityEngine.UI.Image[] seatWagerBacks = new UnityEngine.UI.Image[4];
     private readonly UnityEngine.UI.Image[] seatTurns = new UnityEngine.UI.Image[4];
     private readonly UnityEngine.UI.Outline[] seatOutlines = new UnityEngine.UI.Outline[4];
     private readonly TextMeshProUGUI street, potAndAnte, turn, notice, target, feedback, betHeading, betHand, accusationHand;
@@ -113,6 +115,11 @@ internal sealed partial class Play2TableHud
             seatOutlines[i] = outline;
             var line = Play2UGui.Panel("Turn Marker", plate, new Vector2(-69, 0), new Vector2(3, 38), Play2UGui.Gold);
             seatTurns[i] = line.GetComponent<UnityEngine.UI.Image>();
+            var portrait = Play2UGui.Rect("Character Face", plate, Vector2.zero, new Vector2(21, 21))
+                .gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            portrait.raycastTarget = false;
+            Play2HudArt.SetSeatPortrait(portrait, i + 1);
+            seatPortraits[i] = portrait;
             var label = Play2UGui.Text("Info", plate, "", new Vector2(0, 13), new Vector2(136, 20), 17,
                 Play2UGui.Cream, font, style: FontStyles.Bold);
             label.richText = false;
@@ -125,6 +132,9 @@ internal sealed partial class Play2TableHud
             stack.textWrappingMode = TextWrappingModes.NoWrap;
             Play2HudArt.Fit(stack, 14);
             seatStacks[i] = stack;
+            seatWagerBacks[i] = Play2HudArt.Plate("Wager Emphasis", plate, Vector2.zero, Vector2.zero, "MarketMoss")
+                .GetComponent<UnityEngine.UI.Image>();
+            seatWagerBacks[i].enabled = false;
             seatStates[i] = Play2UGui.Text("Seat State", plate, "", new Vector2(0, -19), new Vector2(136, 17), 14,
                 Play2UGui.Gold, font);
             seatStates[i].richText = false;
@@ -477,7 +487,6 @@ internal sealed partial class Play2TableHud
             bool hasTurn = seat.currentActor && !game.hasResult && !packet.paused
                 && !game.dealPending && !game.revealPending && !dealing;
             seatTurns[i].enabled = hasTurn || won && !seat.viewer;
-            seatTurns[i].rectTransform.anchoredPosition = new Vector2(seat.viewer ? -94 : -69, 0);
             seatOutlines[i].enabled = hasTurn && !seat.viewer;
             if (hasTurn && !seat.viewer)
                 seatStates[i].text = "차례" + (seat.streetContribution > 0 ? $"  |  베팅 {seat.streetContribution}칩" : "");
