@@ -27,7 +27,7 @@ internal sealed class Play2HandGuide
     private readonly UnityEngine.UI.Outline activeTurn;
     private readonly RectTransform panel, legend, overlay;
     private readonly RectTransform startingStrength, strengthInfo;
-    private readonly TextMeshProUGUI strengthTitle, strengthReason;
+    private readonly TextMeshProUGUI strengthTitle, strengthEquity, strengthReason;
     private readonly UnityEngine.UI.RawImage[] startingStars = new UnityEngine.UI.RawImage[5];
     private bool expanded, actionPickerOpen, village;
     internal RectTransform HelpButton { get; }
@@ -80,10 +80,12 @@ internal sealed class Play2HandGuide
             startingStars[i].raycastTarget = false;
         }
         startingStrength.gameObject.SetActive(false);
-        strengthInfo = Play2HudArt.Plate("Starting Hand Explanation", panel, Vector2.zero, new Vector2(230, 80), "MarketPanel");
-        strengthTitle = Play2UGui.Text("Rating", strengthInfo, "", new Vector2(0, 21), new Vector2(206, 22), 16,
+        strengthInfo = Play2HudArt.Plate("Starting Hand Explanation", panel, Vector2.zero, new Vector2(270, 96), "MarketPanel");
+        strengthTitle = Play2UGui.Text("Rating", strengthInfo, "", new Vector2(0, 28), new Vector2(244, 22), 16,
             Play2HudArt.MarketAccent, font, TextAlignmentOptions.MidlineLeft, FontStyles.Bold);
-        strengthReason = Play2UGui.Text("Explanation", strengthInfo, "", new Vector2(0, -10), new Vector2(206, 44), 14,
+        strengthEquity = Play2UGui.Text("Pot equity", strengthInfo, "", new Vector2(0, 7), new Vector2(244, 20), 13,
+            Play2HudArt.MarketInk, font, TextAlignmentOptions.MidlineLeft);
+        strengthReason = Play2UGui.Text("Explanation", strengthInfo, "", new Vector2(0, -21), new Vector2(244, 30), 13,
             Play2HudArt.MarketInk, font, TextAlignmentOptions.MidlineLeft);
         strengthInfo.gameObject.SetActive(false);
         var help = Play2HudArt.Button("Hand Help", parent, "족보 ?", new Vector2(-131, -32), new Vector2(80, 34),
@@ -306,14 +308,15 @@ internal sealed class Play2HandGuide
             startingStars[i].color = i < stars ? Play2HudArt.MarketAccent : Play2UGui.Hex("566259");
 
         strengthTitle.text = $"{CardText(first)}  {CardText(second)}   /   별 {stars}개";
+        float equity = HoldemStartingHandStrength.FourPlayerEquity(first, second) / 100f;
+        strengthEquity.text = $"상대 3명 무작위 기준  /  팟 지분 약 {equity:0.0}%";
         int high = Mathf.Max((int)first.Rank, (int)second.Rank);
         int low = Mathf.Min((int)first.Rank, (int)second.Rank);
         bool suited = first.Suit == second.Suit;
-        bool close = high - low <= 2;
-        strengthReason.text = (high - low, suited, close) switch
+        strengthReason.text = (high == low, suited, high - low <= 2) switch
         {
-            (0, _, _) when high >= (int)Rank.Jack => "높은 카드 두 장으로 이미 원페어를 만들었어요.",
-            (0, _, _) => "원페어로 시작해요. 공용 카드에 같은 숫자가 뜨면 트리플이에요.",
+            (true, _, _) when high >= (int)Rank.Jack => "높은 카드 두 장으로 이미 원페어를 만들었어요.",
+            (true, _, _) => "원페어로 시작해요. 공용 카드에 같은 숫자가 뜨면 트리플이에요.",
             (_, true, true) => "무늬가 같고 숫자도 가까워 플러시나 스트레이트를 노릴 수 있어요.",
             (_, true, _) when high == (int)Rank.Ace && low <= 5 =>
                 "플러시를 노릴 수 있어요. A를 1처럼 쓰는 스트레이트도 가능해요.",

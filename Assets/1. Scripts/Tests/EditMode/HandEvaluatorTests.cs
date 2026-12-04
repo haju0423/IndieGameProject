@@ -12,11 +12,14 @@ namespace Poker.Foundation.Tests
         [TestCase(Rank.Jack, Rank.Jack, false, 5)]
         [TestCase(Rank.Ace, Rank.King, true, 5)]
         [TestCase(Rank.Ace, Rank.King, false, 4)]
-        [TestCase(Rank.King, Rank.Queen, false, 3)]
-        [TestCase(Rank.Ace, Rank.Five, true, 2)]
-        [TestCase(Rank.Two, Rank.Two, false, 1)]
+        [TestCase(Rank.King, Rank.Queen, false, 4)]
+        [TestCase(Rank.Ace, Rank.Five, true, 4)]
+        [TestCase(Rank.Two, Rank.Two, false, 2)]
+        [TestCase(Rank.King, Rank.Six, true, 3)]
+        [TestCase(Rank.King, Rank.Five, true, 3)]
+        [TestCase(Rank.Ace, Rank.Seven, false, 3)]
         [TestCase(Rank.Seven, Rank.Two, false, 0)]
-        public void StartingHandStarsUseRankAndSuitedness(Rank high, Rank low, bool suited, int stars)
+        public void StartingHandStarsReflectFourPlayerEquity(Rank high, Rank low, bool suited, int stars)
         {
             var first = new Card(high, Suit.Clubs);
             var second = new Card(low, suited ? Suit.Clubs : Suit.Hearts);
