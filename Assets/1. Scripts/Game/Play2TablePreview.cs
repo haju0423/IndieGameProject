@@ -462,11 +462,11 @@ public sealed class Play2TablePreview : MonoBehaviour
         int respondent = accusation.RevealedTarget;
         Vector3 line = Vector3.ProjectOnPlane(TableCenter - caller.position, Vector3.up).normalized;
         Vector3 across = Vector3.Cross(Vector3.up, line);
-        // Shoot across the pointing arm from the side that keeps the hand and the face apart.
+        // Keep the lens on the table side of the adjacent seats.
         Vector3 left = -players[accusation.Accuser - 1].transform.right;
         if (Vector3.Dot(left, across) < 0f) across = -across;
         Vector3 point = caller.position + line * .24f - Vector3.up * .20f;
-        Vector3 offset = across * 1.42f + line * .73f + Vector3.up * .23f;
+        Vector3 offset = across * .76f + line * 1.19f + Vector3.up * .30f;
         if (stage)
         {
             var focus = respondent > 0 ? heads[respondent - 1] : caller;
