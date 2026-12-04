@@ -13,7 +13,7 @@ internal sealed class Play2BettingHand
     private readonly bool left;
     private readonly Vector3 shoulderLocal, elbowLocal;
     internal const float PickupTime = .16f, ReleaseTime = .36f, TossEnd = .78f;
-    internal const float CheckContact = .20f, CheckSecondContact = .43f, CheckEnd = .72f;
+    internal const float CheckContact = .34f, CheckSecondContact = .74f, CheckEnd = 1.12f;
     private Vector3 start, release, restingPad;
     private Quaternion facing, restingWrist;
 
@@ -106,7 +106,7 @@ internal sealed class Play2BettingHand
     internal void TapCheck(Vector3 felt, Vector3 forward, float elapsed)
     {
         const float release = CheckSecondContact + .04f;
-        float approach = Mathf.SmoothStep(0f, 1f, elapsed / .16f);
+        float approach = Mathf.SmoothStep(0f, 1f, elapsed / .26f);
         float recover = Mathf.SmoothStep(0f, 1f, (elapsed - release) / (CheckEnd - release));
         float distance = Mathf.Min(Mathf.Abs(elapsed - CheckContact), Mathf.Abs(elapsed - CheckSecondContact));
         float bounce = Mathf.SmoothStep(0f, .039f, distance / ((CheckSecondContact - CheckContact) / 2f));

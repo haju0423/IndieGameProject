@@ -24,6 +24,7 @@ internal sealed class Play2HandGuide
 
     private readonly TextMeshProUGUI summary, cards, wallet, result;
     private readonly RectTransform walletDivider;
+    private readonly UnityEngine.UI.Outline activeTurn;
     private readonly RectTransform panel, legend, overlay;
     private readonly RectTransform startingStrength, strengthInfo;
     private readonly TextMeshProUGUI strengthTitle, strengthReason;
@@ -42,6 +43,10 @@ internal sealed class Play2HandGuide
         panel.anchorMin = panel.anchorMax = new Vector2(.33f, 0);
         panel.GetComponent<UnityEngine.UI.Image>().color = Play2UGui.Hex("10191CBF");
         panel.SetAsFirstSibling();
+        activeTurn = panel.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        activeTurn.effectColor = Play2HudArt.MarketAccent;
+        activeTurn.effectDistance = new Vector2(1.5f, -1.5f);
+        activeTurn.enabled = false;
         Play2HudArt.Clickable(panel, Toggle);
         summary = Play2UGui.Text("Current Rank", panel, "", new Vector2(0, 18), new Vector2(182, 32), 23,
             Play2UGui.Gold, font, style: FontStyles.Bold);
@@ -57,13 +62,19 @@ internal sealed class Play2HandGuide
             Play2HudArt.MarketAccent, font, style: FontStyles.Bold);
         result.textWrappingMode = TextWrappingModes.NoWrap;
         Play2HudArt.Fit(result, 12);
-        startingStrength = Play2HudArt.Plate("Starting Hand Strength", panel, Vector2.zero, new Vector2(80, 25), "MarketMoss");
+        startingStrength = Play2HudArt.Plate("Starting Hand Strength", panel, Vector2.zero, new Vector2(82, 25), "MarketButton");
         Play2HudArt.Clickable(startingStrength, ToggleStrengthInfo);
+        var strengthEdge = startingStrength.gameObject.AddComponent<UnityEngine.UI.Outline>();
+        strengthEdge.effectColor = Play2UGui.Hex("777457BD");
+        strengthEdge.effectDistance = new Vector2(.8f, -.8f);
+        var helpDot = Play2HudArt.Plate("Rating help", startingStrength, new Vector2(30, 0), new Vector2(15, 15), "MarketMoss");
+        Play2UGui.Text("Question mark", helpDot, "?", Vector2.zero, helpDot.sizeDelta, 13,
+            Play2HudArt.MarketAccent, font, style: FontStyles.Bold);
         var starIcon = Resources.Load<Texture2D>("TablePresentation/StartingStar");
         for (int i = 0; i < startingStars.Length; i++)
         {
             var icon = Play2UGui.Rect("Strength Star " + (i + 1), startingStrength,
-                new Vector2(-28 + i * 14, 0), new Vector2(13, 13));
+                new Vector2(-30 + i * 12, 0), new Vector2(11, 11));
             startingStars[i] = icon.gameObject.AddComponent<UnityEngine.UI.RawImage>();
             startingStars[i].texture = starIcon;
             startingStars[i].raycastTarget = false;
@@ -176,6 +187,8 @@ internal sealed class Play2HandGuide
         result.gameObject.SetActive(false);
         LayoutHandSummary();
     }
+
+    internal void HighlightTurn(bool acting) => activeTurn.enabled = acting;
 
     internal void PresentWallet(long chips, string playerState)
     {
@@ -304,6 +317,7 @@ internal sealed class Play2HandGuide
             (_, true, true) => "무늬가 같고 숫자도 가까워 플러시나 스트레이트를 노릴 수 있어요.",
             (_, true, _) when high == (int)Rank.Ace && low <= 5 =>
                 "플러시를 노릴 수 있어요. A를 1처럼 쓰는 스트레이트도 가능해요.",
+            (_, true, _) when stars <= 1 => "플러시는 가능해요. 카드 숫자 간격이 커서 이어지기 어려워요.",
             (_, true, _) => "두 카드의 무늬가 같아서 플러시를 노릴 수 있어요.",
             (_, false, _) when low >= (int)Rank.Ten => "두 카드가 모두 높아서 높은 페어를 만들기 좋아요.",
             (_, false, true) when stars > 0 => "숫자가 가까워 스트레이트를 노릴 수 있어요.",

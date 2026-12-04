@@ -25,6 +25,8 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
     private readonly float[] shade = { 1, 1, 1, 1 };
     private readonly float[] targetShade = { 1, 1, 1, 1 };
     private Light[] seatLights;
+    private Quaternion[] seatLightAngles;
+    private int accusationAccuser, accusationTarget;
     private readonly float[] seatIntensity = new float[4];
     private float stageDim, targetDim;
     private bool indoor;
@@ -56,6 +58,7 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
         var fill = AddLight("Table face fill", table.position + Vector3.up * .70f, LightType.Point, .55f, 3.5f);
         tableLights = new[] { key, fill };
         seatLights = new Light[players.Length];
+        seatLightAngles = new Quaternion[players.Length];
         for (int i = 0; i < seatLights.Length; i++)
         {
             Vector3 inward = Vector3.ProjectOnPlane(table.position - eyes[i].position, Vector3.up).normalized;
@@ -65,6 +68,7 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
             light.spotAngle = 48;
             light.innerSpotAngle = 28;
             seatLights[i] = light;
+            seatLightAngles[i] = light.transform.rotation;
         }
 
         felt = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -137,6 +141,36 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
         }
     }
 
+    internal void AccusationStage(bool stage, int accuser, int target, Transform[] heads)
+    {
+        bool wasOnStage = accusationAccuser > 0;
+        accusationAccuser = stage ? accuser : 0;
+        accusationTarget = stage ? target : 0;
+        if (!stage)
+        {
+            if (wasOnStage)
+            {
+                ApplyRoomMode();
+                for (int i = 0; i < seatLights.Length; i++) seatLights[i].transform.rotation = seatLightAngles[i];
+            }
+            return;
+        }
+        if (!wasOnStage)
+        {
+            room.SetActive(true);
+            felt.SetActive(true);
+            foreach (var renderer in surroundings)
+                if (renderer != null) renderer.enabled = false;
+            foreach (var light in tableLights) light.enabled = false;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = Play2UGui.Hex("242333");
+            RenderSettings.ambientIntensity = .32f;
+            RenderSettings.reflectionIntensity = .1f;
+        }
+        seatLights[accuser - 1].transform.LookAt(heads[accuser - 1].position - Vector3.up * .14f);
+        seatLights[target - 1].transform.LookAt(heads[target - 1].position - Vector3.up * .14f);
+    }
+
     internal void LightPortrait(int winner)
     {
         targetDim = .30f;
@@ -151,12 +185,16 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
     {
         if (!initialized) return;
         stageDim = Mathf.MoveTowards(stageDim, targetDim, Time.deltaTime * 2.2f);
+        bool accusation = accusationAccuser > 0;
         for (int i = 0; i < directions.Length; i++)
-            directions[i].intensity = (indoor ? .05f : intensities[i]) * Mathf.Lerp(1f, .48f, stageDim);
+            directions[i].intensity = accusation ? .025f
+                : (indoor ? .05f : intensities[i]) * Mathf.Lerp(1f, .48f, stageDim);
         if (indoor) tableLights[0].intensity = Mathf.Lerp(3.6f, 2.45f, stageDim);
         for (int i = 0; i < actors.Length; i++)
         {
-            shade[i] = Mathf.MoveTowards(shade[i], targetShade[i], Time.deltaTime * .8f);
+            bool atSpotlight = i + 1 == accusationAccuser || i + 1 == accusationTarget;
+            float shadeTarget = accusation ? (atSpotlight ? 1f : .45f) : targetShade[i];
+            shade[i] = Mathf.MoveTowards(shade[i], shadeTarget, Time.deltaTime * (accusation ? 3f : .8f));
             for (int mesh = 0; mesh < actors[i].Length; mesh++)
             {
                 var skin = actors[i][mesh];
@@ -165,8 +203,9 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
                 skin.SetPropertyBlock(properties);
             }
             var light = seatLights[i];
-            light.intensity = Mathf.MoveTowards(light.intensity, seatIntensity[i], Time.deltaTime * 7f);
-            light.enabled = light.intensity > .015f && (indoor || stageDim > .015f);
+            float wantedLight = accusation ? (atSpotlight ? 3.25f : 0f) : seatIntensity[i];
+            light.intensity = Mathf.MoveTowards(light.intensity, wantedLight, Time.deltaTime * 15f);
+            light.enabled = light.intensity > .015f && (accusation || indoor || stageDim > .015f);
         }
     }
 

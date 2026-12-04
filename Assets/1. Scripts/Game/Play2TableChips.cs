@@ -49,6 +49,17 @@ internal sealed class Play2TableChips : MonoBehaviour
         return false;
     }
     internal bool IsAnimating => activeSeat >= 0 || beats.Count > 0 || sweeping != 0;
+    internal bool WaitingForCheck
+    {
+        get
+        {
+            for (int i = 0; i < checkQueued.Length; i++)
+                if (checkQueued[i] || checkStarted[i] >= 0f
+                    && Time.time - checkStarted[i] < Play2BettingHand.CheckSecondContact + .08f) return true;
+            return false;
+        }
+    }
+
     internal bool IsBetting(int index) => checkQueued[index] || checkStarted[index] >= 0f || HasWagerMotion(index);
 
     private bool HasWagerMotion(int index)

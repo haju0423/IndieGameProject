@@ -172,6 +172,7 @@ internal sealed partial class Play2TableHud
             seatPanels[i].sizeDelta = new Vector2(152, withStatus ? 52 : 34);
             Play2HudArt.Apply(fill, "MarketSeat");
             if (hasTurn || won) fill.color = Play2UGui.Hex("2E382DF8");
+            outline.effectColor = Play2UGui.Hex("F0C17EDF");
             StyleText(label, new Vector2(63, 20), TextAlignmentOptions.MidlineLeft, nameColor);
             StyleText(stack, new Vector2(45, 20), TextAlignmentOptions.MidlineRight, Play2HudArt.MarketMuted);
             float nameRowY = withStatus ? 12 : 0;
@@ -183,8 +184,8 @@ internal sealed partial class Play2TableHud
             state.rectTransform.anchoredPosition = new Vector2(0, -12);
             seatTurns[i].color = VillageTurn;
             seatTurns[i].rectTransform.anchoredPosition = new Vector2(-70, 0);
-            seatTurns[i].rectTransform.sizeDelta = new Vector2(2, 25);
-            outline.enabled = false;
+            seatTurns[i].rectTransform.sizeDelta = new Vector2(hasTurn ? 3 : 2, 25);
+            outline.enabled = hasTurn && !own;
         }
 
         if (!wager) return;

@@ -53,6 +53,14 @@ internal sealed class Play2CardGrip
         if (viewArm != null) viewArm.forceRenderingOff = hide;
     }
 
+    internal void HideOwnHandForShot()
+    {
+        SetViewArmHidden(true);
+        if (folded || foldStarted >= 0f) return;
+        first.gameObject.SetActive(false);
+        second.gameObject.SetActive(false);
+    }
+
     internal void PresentOnFelt(Vector3 center, Quaternion facing, float progress)
     {
         if (!RestingFaceUp) return;

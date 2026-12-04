@@ -717,6 +717,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
 
     private void Send(bool fromKeyboard)
     {
+        if (table.AccusationPlaying) return;
         if (packet?.hasGame != true || !send.interactable || string.IsNullOrWhiteSpace(input.text)) return;
         // A Korean IME may consume Return to confirm the current syllable.
         // The mouse path already commits composition when the input loses focus.

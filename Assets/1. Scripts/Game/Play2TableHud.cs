@@ -314,6 +314,7 @@ internal sealed partial class Play2TableHud
         bool beforeAward = showingHands || beat == Play2TablePreview.ShowdownBeat.Waiting;
         bool actionPending = table.ActionPending;
         var verdict = value.hasTurnAccusation ? value.turnAccusation : null;
+        bool cinematicVerdict = table.PresentsVerdict(verdict);
         string verdictKey = verdict != null && verdict.handId == value.game.handId
             ? $"a:{verdict.handId}:{verdict.street}:{verdict.accuser}:{verdict.target}" : null;
         if (value.game.hasResult && (packet?.game.hasResult != true || packet.game.handId != value.game.handId))
@@ -325,7 +326,8 @@ internal sealed partial class Play2TableHud
                 settlementRevealUntil += 1.1f;
                 if (verdictKey != null)
                 {
-                    if (!shownNotices.Contains(verdictKey)) settlementRevealUntil = Time.unscaledTime + VerdictReadTime;
+                    if (cinematicVerdict) settlementRevealUntil = Mathf.Max(settlementRevealUntil, table.AccusationFinishAt);
+                    else if (!shownNotices.Contains(verdictKey)) settlementRevealUntil = Time.unscaledTime + VerdictReadTime;
                     else if (noticeKey == verdictKey) settlementRevealUntil = Mathf.Max(settlementRevealUntil, noticeUntil);
                 }
             }
@@ -528,6 +530,7 @@ internal sealed partial class Play2TableHud
         PresentOptionalReveals(game, settlementReady, (!group || finale == Play2MatchFinale.Beat.Recap) && !tableCloseup);
         handGuide.Present(packet, dealing, group || tableCloseup, shownBoard);
         handGuide.PresentWallet(myShownStack, myStatus);
+        handGuide.HighlightTurn(acting);
         accusationHand.text = handGuide.CurrentRank;
         if (settlementReady && (finale == Play2MatchFinale.Beat.None || portrait)) settlementCard.Present(packet, settlement, table.IsHost, table.IsPractice, table.WatchingPractice, actionPending, DisplayName);
         else settlementCard.Hide();
@@ -542,7 +545,7 @@ internal sealed partial class Play2TableHud
         turn.gameObject.SetActive(packet.paused || dealing || !game.hasResult && (game.dealPending || game.revealPending || actionPending));
         // A restored hand already has its public verdict in the recap.
         if (verdictKey != null && previous?.handId != game.handId) shownNotices.Add(verdictKey);
-        if (verdictKey != null)
+        if (verdictKey != null && !cinematicVerdict)
         {
             var result = verdict;
             string outcome = $"{Name(result.accuser)} → {Name(result.target)}   "
@@ -568,6 +571,14 @@ internal sealed partial class Play2TableHud
                 ShowNotice($"dealer:{game.handId}:{selection.dealWindowId}", message);
             }
         }
+    }
+
+    internal void CloseForCinematic()
+    {
+        CloseActionPanels();
+        handGuide.Close();
+        if (settings.IsOpen) settings.Close();
+        ClearSelection();
     }
 
     private void OpenSettings()

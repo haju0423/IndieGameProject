@@ -8,6 +8,7 @@ public sealed class Play2FrontEnd : MonoBehaviour
 
     private Play2TableHud hud;
     private RectTransform canvasRect;
+    private CanvasGroup gameVisibility, chatVisibility;
     private Play2TablePreview table;
     internal RectTransform HudRoot { get; private set; }
     internal Canvas HudCanvas => canvasRect.GetComponent<Canvas>();
@@ -36,6 +37,8 @@ public sealed class Play2FrontEnd : MonoBehaviour
         chatCanvas.GetComponent<Canvas>().sortingOrder = 10;
         hud = new Play2TableHud(canvasObject.transform, table, chatCanvas.Font, this);
         HudRoot = (RectTransform)canvasRect.Find("Game HUD");
+        gameVisibility = HudRoot.gameObject.AddComponent<CanvasGroup>();
+        chatVisibility = chatCanvas.GetComponent<CanvasGroup>() ?? chatCanvas.gameObject.AddComponent<CanvasGroup>();
         ApplyTableTheme(!Play2TableAtmosphere.DarkRoom);
     }
 
@@ -43,6 +46,12 @@ public sealed class Play2FrontEnd : MonoBehaviour
     {
         hud.SetVillageTheme(village);
         chatCanvas.SetVillageTheme(village);
+    }
+
+    internal void ShowCinematic(bool playing)
+    {
+        if (playing && gameVisibility.alpha > 0f) hud.CloseForCinematic();
+        gameVisibility.alpha = chatVisibility.alpha = playing ? 0f : 1f;
     }
 
     internal void AlignTableLabels() => hud?.AlignTableLabels();
@@ -63,6 +72,11 @@ public sealed class Play2FrontEnd : MonoBehaviour
         }
         hud.Present(packet, status);
         chatCanvas.Present(packet);
+        if (table.AccusationPlaying)
+        {
+            chatCanvas.DiscardFocusRequest();
+            return;
+        }
         if (!hud.CanOpenChat) chatCanvas.DiscardFocusRequest();
         else if (chatCanvas.HandleEnter()) return;
         bool hoveringRabbit = hud.HandleRabbitPointer(chatCanvas.IsTyping || blockActions);

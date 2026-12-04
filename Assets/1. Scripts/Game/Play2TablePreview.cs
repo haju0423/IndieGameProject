@@ -136,6 +136,11 @@ public sealed class Play2TablePreview : MonoBehaviour
             Submit(new HoldemWireRequest { type = "chat", text = finale.NextPoseMessage(viewer) });
     }
     private Play2TableReactions reactions;
+    private Play2AccusationScene accusation;
+    private bool wasAccusationPlaying;
+    internal bool AccusationPlaying => accusation?.Playing == true;
+    internal bool PresentsVerdict(HoldemTurnAccusationPacket verdict) => accusation?.Shows(verdict) == true;
+    internal float AccusationFinishAt => accusation?.FinishAt ?? 0f;
     private Play2TableAtmosphere atmosphere;
     private Material cardFaceMaterial, boardFaceMaterial, curvedPaper;
     private readonly Play2FaceContact[] faces = new Play2FaceContact[4];
@@ -205,13 +210,18 @@ public sealed class Play2TablePreview : MonoBehaviour
             if (firstPersonChair != null && players[viewer - 1].activeSelf) SetFirstPersonChair(null);
             return;
         }
+        bool cinematic = AccusationPlaying;
+        if (viewer > 0 && (cinematic || wasAccusationPlaying))
+            players[viewer - 1].SetActive(cinematic && accusation.Age < Play2AccusationScene.Duration - .36f);
+        wasAccusationPlaying = cinematic;
         float standFraming = 0f;
         float peek = viewer > 0 ? grips[viewer - 1]?.PeekFocus ?? 0f : 0f;
         if (viewer > 0 && postures[viewer - 1] != null)
         {
             for (int i = 0; i < postures.Length; i++)
             {
-                postures[i].Animate(i + 1 == viewer, chips.WaitToStand(i));
+                bool accusing = cinematic && i + 1 == accusation.Accuser && !accusation.ResultVisible;
+                postures[i].Animate(i + 1 == viewer && !cinematic, chips.WaitToStand(i), accusing);
                 if (i + 1 != viewer)
                 {
                     postures[i].LeanIntoPush(chips.PushTime(i), tabletop.position);
@@ -242,7 +252,16 @@ public sealed class Play2TablePreview : MonoBehaviour
             if (i + 1 != viewer && players[i].activeInHierarchy)
                 postures[i].RestEmptyArms(grips[i]?.RestingFaceUp == true && push < 0 && !reactions.PlayingReaction(i), tabletop.position);
         }
-        FrameShowdown();
+        if (cinematic)
+        {
+            FrameAccusation();
+            grips[viewer - 1]?.HideOwnHandForShot();
+        }
+        else
+        {
+            atmosphere.AccusationStage(false, 0, 0, heads);
+            FrameShowdown();
+        }
         rabbitCards.Animate(tableAudio.CardFlip);
         if (Showdown is ShowdownBeat.Award or ShowdownBeat.Finished) LiftWinningCards();
         reactions?.Animate();
@@ -325,6 +344,7 @@ public sealed class Play2TablePreview : MonoBehaviour
             back.localScale = template.localScale * 1.45f;
         }
         frontEnd.Initialize(this);
+        accusation = new Play2AccusationScene((RectTransform)frontEnd.HudRoot.parent, frontEnd.Font);
         reactions = new Play2TableReactions(this, players, eyes, seatCamera, frontEnd.HudRoot, frontEnd.Font, chips);
         if (emoteCharacters?.Length == players.Length)
         {
@@ -373,16 +393,25 @@ public sealed class Play2TablePreview : MonoBehaviour
         finale?.RestoreGaze();
         chips?.RestoreFlinch();
         foreach (var pose in postures) pose?.Restore();
-        SetState(session.State);
-        AdvanceShowdown();
-        bool focus = ShowdownFocused;
+        HoldemRoomPacket display = accusation.Present(state, session.State, BeginAccusation);
+        bool cinematic = AccusationPlaying;
+        SetState(display);
+        frontEnd.ShowCinematic(cinematic);
+        if (!cinematic) AdvanceShowdown();
+        bool focus = !cinematic && ShowdownFocused;
         if (focus && showdownStarted < 0)
         {
             showdownStarted = Time.unscaledTime;
             tableAudio.BeginShowdown();
         }
         else if (!focus) showdownStarted = -1f;
-        tableAudio.SetMusic(state?.hasGame == true && !atmosphere.IsIndoor, focus, VisibleBoardCount);
+        tableAudio.SetMusic(state?.hasGame == true && !atmosphere.IsIndoor, focus, VisibleBoardCount, cinematic);
+        if (cinematic)
+        {
+            looking = false;
+            frontEnd.Present(state, session.Status, true);
+            return;
+        }
         if (IsPractice && !IsDealing && Time.time >= nextPreviewAction
             && !frontEnd.WaitingForSpectatorRequest() && session.PlayPreviewOpponent())
             nextPreviewAction = Time.time + 0.65f;
@@ -407,6 +436,31 @@ public sealed class Play2TablePreview : MonoBehaviour
             && seatCamera.pixelRect.Contains(mouse.position.ReadValue())
             && viewer > 0 && grips[viewer - 1] != null && grips[viewer - 1].Contains(mouse.position.ReadValue(), seatCamera))
             grips[viewer - 1].Inspect(!grips[viewer - 1].IsInspecting);
+    }
+
+    private void BeginAccusation(int accuser, int target)
+    {
+        reactions.BeginAccusation(accuser, target);
+        tableAudio.AccusationCall();
+    }
+
+    private void FrameAccusation()
+    {
+        float age = accusation.Age;
+        int focus = age < Play2AccusationScene.StageAt ? accusation.Accuser : accusation.Target;
+        var head = heads[focus - 1];
+        Vector3 inward = Vector3.ProjectOnPlane(tabletop.position - head.position, Vector3.up).normalized;
+        Vector3 across = Vector3.Cross(Vector3.up, inward);
+        Vector3 point = head.position - Vector3.up * (accusation.IsStage ? .16f : .25f);
+        float distance = accusation.IsStage ? Mathf.Lerp(1.13f, .98f,
+            Mathf.InverseLerp(Play2AccusationScene.StageAt, Play2AccusationScene.RevealAt, age)) : 1.20f;
+        Vector3 position = point + inward * distance + across * .32f + Vector3.up * .09f;
+        float weight = Mathf.Clamp01((Play2AccusationScene.Duration - age) / .36f);
+        var t = seatCamera.transform;
+        t.SetPositionAndRotation(Vector3.Lerp(t.position, position, weight),
+            Quaternion.Slerp(t.rotation, Quaternion.LookRotation(point - position), weight));
+        seatCamera.fieldOfView = Mathf.Lerp(seatCamera.fieldOfView, accusation.IsStage ? 51f : 57f, weight);
+        atmosphere.AccusationStage(accusation.IsStage, accusation.Accuser, accusation.Target, heads);
     }
 
     private void FrameShowdown()
@@ -444,6 +498,7 @@ public sealed class Play2TablePreview : MonoBehaviour
 
     internal bool Submit(HoldemWireRequest request)
     {
+        if (AccusationPlaying) return false;
         if (request.type == "act") request.chipAimSeat = ChipAimSeat;
         if (session == null || !session.Submit(request)) return false;
         if (request.type == "act") reactions?.ClearAim();
@@ -717,7 +772,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         {
             int ticket = chips.RequestedSweep;
             pendingBoard++;
-            while (Time.unscaledTime < runoutBoardAfter) yield return null;
+            while (AccusationPlaying || chips.WaitingForCheck || Time.unscaledTime < runoutBoardAfter) yield return null;
             // Each new authoritative group gets a reading beat, even if an all-in
             // delivers several streets before the previous group has landed.
             if (groupStart > 0)

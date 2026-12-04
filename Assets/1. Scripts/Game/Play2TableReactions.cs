@@ -31,6 +31,8 @@ internal sealed class Play2TableReactions
     private readonly int[] targets = new int[4];
     private readonly Play2Gesture[] gestures = new Play2Gesture[4];
     private string lastAccusation;
+    private Play2BettingHand cinematicHand;
+    private int cinematicSeat;
     private long newest;
     private int viewer, selected;
     private HoldemRoomPacket state;
@@ -108,9 +110,31 @@ internal sealed class Play2TableReactions
         {
             lastAccusation = accusation;
             table.PlayAccusationSound(verdict.caught);
-            Begin(verdict.accuser, verdict.target, Play2Gesture.Point, 0);
-            Begin(verdict.target, verdict.accuser, verdict.caught ? Play2Gesture.Despair : Play2Gesture.ThumbsDown, .45f);
+            if (table.AccusationPlaying)
+            {
+                if (verdict.caught)
+                {
+                    Begin(verdict.accuser, verdict.target, Play2Gesture.Celebrate, .25f);
+                    Begin(verdict.target, verdict.accuser, Play2Gesture.Despair, .10f);
+                }
+                else
+                {
+                    Begin(verdict.target, verdict.accuser, Play2Gesture.ThumbsDown, .12f);
+                    Begin(verdict.accuser, verdict.target, Play2Gesture.Despair, .20f);
+                }
+            }
+            else
+            {
+                Begin(verdict.accuser, verdict.target, Play2Gesture.Point, 0);
+                Begin(verdict.target, verdict.accuser, verdict.caught ? Play2Gesture.Despair : Play2Gesture.ThumbsDown, .45f);
+            }
         }
+    }
+
+    internal void BeginAccusation(int accuser, int target)
+    {
+        Close();
+        Begin(accuser, target, Play2Gesture.Point, .25f);
     }
 
     private void Begin(int seat, int target, Play2Gesture gesture, float delay)
@@ -164,7 +188,7 @@ internal sealed class Play2TableReactions
 
     internal void Animate()
     {
-        bool showAim = AimSeat > 0 && state?.game?.hasResult == false && heads[AimSeat - 1] != null;
+        bool showAim = !table.AccusationPlaying && AimSeat > 0 && state?.game?.hasResult == false && heads[AimSeat - 1] != null;
         aimLabel.gameObject.SetActive(showAim);
         if (showAim)
         {
@@ -192,18 +216,24 @@ internal sealed class Play2TableReactions
             if (chips.IsBetting(i)) { CancelGesture(i + 1); continue; }
             if (elapsed >= 1.33f)
             {
-                chips.RestHand(i);
+                RestGestureHand(i);
                 heads[i].localRotation = headRest[i];
                 started[i] = -100;
                 continue;
             }
             Vector3 outward = Vector3.ProjectOnPlane(eyes[i].position - table.TableCenter, Vector3.up).normalized;
-            Vector3 side = i + 1 == viewer ? -camera.transform.right : Vector3.Cross(Vector3.up, outward);
+            bool inShot = table.AccusationPlaying;
+            Vector3 side = !inShot && i + 1 == viewer ? -camera.transform.right : Vector3.Cross(Vector3.up, outward);
             Vector3 origin = table.TableCenter + outward * .48f + side * .14f + Vector3.up * .12f;
-            if (gestures[i] == Play2Gesture.Despair) chips.RestHand(i);
-            else if (gestures[i] == Play2Gesture.Celebrate)
-                chips.FreeHand(i).Gesture(table.TableCenter, Vector3.Lerp(origin, heads[i].position, .35f), elapsed, gestures[i]);
-            else chips.FreeHand(i).Gesture(eyes[targets[i]].position, origin, elapsed, gestures[i]);
+            if (inShot) origin = heads[i].position - Vector3.up * .35f + side * .11f;
+            if (gestures[i] == Play2Gesture.Despair) RestGestureHand(i);
+            else
+            {
+                var hand = GestureHand(i);
+                if (gestures[i] == Play2Gesture.Celebrate)
+                    hand.Gesture(table.TableCenter, Vector3.Lerp(origin, heads[i].position, .35f), elapsed, gestures[i]);
+                else hand.Gesture(inShot ? heads[targets[i]].position : eyes[targets[i]].position, origin, elapsed, gestures[i]);
+            }
             float weight = Mathf.Min(Mathf.Clamp01(elapsed / .2f), Mathf.Clamp01((1.33f - elapsed) / .3f));
             // Modest head turn keeps the original seated rig and card-holding arm intact.
             Vector3 direction = actors[i].transform.InverseTransformDirection(eyes[targets[i]].position - heads[i].position);
@@ -214,12 +244,29 @@ internal sealed class Play2TableReactions
         }
     }
 
+    private Play2BettingHand GestureHand(int index)
+    {
+        if (!table.AccusationPlaying || index + 1 != viewer) return chips.FreeHand(index);
+        if (cinematicSeat != viewer)
+        {
+            cinematicHand = new Play2BettingHand(actors[index], null);
+            cinematicSeat = viewer;
+        }
+        return cinematicHand;
+    }
+
+    private void RestGestureHand(int index)
+    {
+        chips.RestHand(index);
+        if (index + 1 == cinematicSeat) cinematicHand?.Rest();
+    }
+
     internal void CancelGesture(int seat)
     {
         int index = seat - 1;
         if (index < 0 || index >= actors.Length) return;
         started[index] = -100;
-        chips.RestHand(index);
+        RestGestureHand(index);
         heads[index].localRotation = headRest[index];
     }
 
