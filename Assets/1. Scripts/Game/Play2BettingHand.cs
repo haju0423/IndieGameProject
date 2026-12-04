@@ -177,7 +177,7 @@ internal sealed class Play2BettingHand
         if (viewModel != null) viewModel.SetActive(false);
     }
 
-    internal void Gesture(Vector3 target, Vector3 origin, float elapsed, Play2Gesture gesture)
+    internal void Gesture(Vector3 target, Vector3 origin, float elapsed, Play2Gesture gesture, bool strongPoint = false)
     {
         float rise = Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / .22f));
         float fall = Mathf.SmoothStep(0, 1, Mathf.Clamp01((elapsed - 1.05f) / .28f));
@@ -188,7 +188,9 @@ internal sealed class Play2BettingHand
             point = ViewPoint(Vector3.Lerp(new Vector3(.30f, -.43f, .29f), new Vector3(.20f, -.14f, .53f), weight));
         if (gesture == Play2Gesture.Point)
         {
-            if (camera == null) point = origin + toward * (.22f * weight) + Vector3.up * (.12f * weight);
+            if (camera == null)
+                point = origin + toward * ((strongPoint ? .43f : .22f) * weight)
+                    + Vector3.up * ((strongPoint ? .07f : .12f) * weight);
         }
         else if (gesture == Play2Gesture.ThumbsDown)
         {

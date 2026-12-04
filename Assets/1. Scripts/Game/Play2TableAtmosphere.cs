@@ -25,6 +25,8 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
     private readonly float[] shade = { 1, 1, 1, 1 };
     private readonly float[] targetShade = { 1, 1, 1, 1 };
     private Light[] seatLights;
+    private Light accusationFill;
+    private Vector3 accusationLightCenter;
     private Quaternion[] seatLightAngles;
     private int accusationAccuser, accusationTarget;
     private readonly float[] seatIntensity = new float[4];
@@ -59,6 +61,10 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
         tableLights = new[] { key, fill };
         seatLights = new Light[players.Length];
         seatLightAngles = new Quaternion[players.Length];
+        accusationLightCenter = table.position;
+        accusationFill = AddLight("Accusation soft fill", table.position, LightType.Point, 1.15f, 2.65f);
+        accusationFill.color = Play2UGui.Hex("E8D9D1");
+        accusationFill.enabled = false;
         for (int i = 0; i < seatLights.Length; i++)
         {
             Vector3 inward = Vector3.ProjectOnPlane(table.position - eyes[i].position, Vector3.up).normalized;
@@ -150,6 +156,7 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
         {
             if (wasOnStage)
             {
+                accusationFill.enabled = false;
                 ApplyRoomMode();
                 for (int i = 0; i < seatLights.Length; i++) seatLights[i].transform.rotation = seatLightAngles[i];
             }
@@ -167,8 +174,12 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
             RenderSettings.ambientIntensity = .32f;
             RenderSettings.reflectionIntensity = .1f;
         }
-        seatLights[accuser - 1].transform.LookAt(heads[accuser - 1].position - Vector3.up * .14f);
-        seatLights[target - 1].transform.LookAt(heads[target - 1].position - Vector3.up * .14f);
+        var face = heads[target - 1].position;
+        Vector3 towardCenter = Vector3.ProjectOnPlane(accusationLightCenter - face, Vector3.up).normalized;
+        accusationFill.transform.position = face + towardCenter * .84f + Vector3.up * .21f;
+        accusationFill.enabled = true;
+        seatLights[accuser - 1].transform.LookAt(heads[accuser - 1].position);
+        seatLights[target - 1].transform.LookAt(face);
     }
 
     internal void LightPortrait(int winner)

@@ -150,6 +150,7 @@ public sealed class Play2TablePreview : MonoBehaviour
     private readonly float[] seatLookYaw = new float[4];
     private readonly float[] seatLookVelocity = new float[4];
     private float lookYaw;
+    private float playViewportLeft;
     private bool looking;
     private Play2TableEmotes emotes;
     private Transform SeatEye => eyes[Mathf.Max(0, viewer - 1)];
@@ -184,7 +185,17 @@ public sealed class Play2TablePreview : MonoBehaviour
     private float animationUntil;
     private float nextPreviewAction;
 
-    internal void SetViewportLeft(float left) => seatCamera.rect = new Rect(left, 0, 1f - left, 1);
+    internal void SetViewportLeft(float left)
+    {
+        playViewportLeft = left;
+        ApplyViewport();
+    }
+
+    private void ApplyViewport()
+    {
+        float left = AccusationPlaying ? 0f : playViewportLeft;
+        seatCamera.rect = new Rect(left, 0, 1f - left, 1f);
+    }
 
     private void LateUpdate()
     {
@@ -212,7 +223,8 @@ public sealed class Play2TablePreview : MonoBehaviour
         }
         bool cinematic = AccusationPlaying;
         if (viewer > 0 && (cinematic || wasAccusationPlaying))
-            players[viewer - 1].SetActive(cinematic && accusation.Age < Play2AccusationScene.Duration - .36f);
+            players[viewer - 1].SetActive(cinematic && accusation.Age >= .30f
+                && accusation.Age < Play2AccusationScene.Duration - .47f);
         wasAccusationPlaying = cinematic;
         float standFraming = 0f;
         float peek = viewer > 0 ? grips[viewer - 1]?.PeekFocus ?? 0f : 0f;
@@ -220,7 +232,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         {
             for (int i = 0; i < postures.Length; i++)
             {
-                bool accusing = cinematic && i + 1 == accusation.Accuser && !accusation.ResultVisible;
+                bool accusing = cinematic && i + 1 == accusation.Accuser && accusation.Age < Play2AccusationScene.CutAt;
                 postures[i].Animate(i + 1 == viewer && !cinematic, chips.WaitToStand(i), accusing);
                 if (i + 1 != viewer)
                 {
@@ -396,6 +408,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         HoldemRoomPacket display = accusation.Present(state, session.State, BeginAccusation);
         bool cinematic = AccusationPlaying;
         SetState(display);
+        if (cinematic != wasAccusationPlaying) ApplyViewport();
         frontEnd.ShowCinematic(cinematic);
         if (!cinematic) AdvanceShowdown();
         bool focus = !cinematic && ShowdownFocused;
@@ -447,19 +460,21 @@ public sealed class Play2TablePreview : MonoBehaviour
     private void FrameAccusation()
     {
         float age = accusation.Age;
-        int focus = age < Play2AccusationScene.StageAt ? accusation.Accuser : accusation.Target;
+        int focus = accusation.IsStage ? accusation.Target : accusation.Accuser;
         var head = heads[focus - 1];
         Vector3 inward = Vector3.ProjectOnPlane(tabletop.position - head.position, Vector3.up).normalized;
         Vector3 across = Vector3.Cross(Vector3.up, inward);
-        Vector3 point = head.position - Vector3.up * (accusation.IsStage ? .16f : .25f);
-        float distance = accusation.IsStage ? Mathf.Lerp(1.13f, .98f,
-            Mathf.InverseLerp(Play2AccusationScene.StageAt, Play2AccusationScene.RevealAt, age)) : 1.20f;
-        Vector3 position = point + inward * distance + across * .32f + Vector3.up * .09f;
-        float weight = Mathf.Clamp01((Play2AccusationScene.Duration - age) / .36f);
+        Vector3 point = head.position + Vector3.up * (accusation.IsStage ? -.10f : -.14f);
+        float distance = accusation.IsStage ? Mathf.Lerp(1.78f, 1.66f,
+            Mathf.InverseLerp(Play2AccusationScene.StageAt, Play2AccusationScene.RevealAt, age)) : 1.85f;
+        Vector3 position = point + inward * distance + across * (accusation.IsStage ? .39f : .64f) + Vector3.up * .24f;
+        float enter = Mathf.SmoothStep(0f, 1f, age / .30f);
+        float leave = Mathf.SmoothStep(0f, 1f, (Play2AccusationScene.Duration - age) / .47f);
+        float weight = enter * leave;
         var t = seatCamera.transform;
         t.SetPositionAndRotation(Vector3.Lerp(t.position, position, weight),
             Quaternion.Slerp(t.rotation, Quaternion.LookRotation(point - position), weight));
-        seatCamera.fieldOfView = Mathf.Lerp(seatCamera.fieldOfView, accusation.IsStage ? 51f : 57f, weight);
+        seatCamera.fieldOfView = Mathf.Lerp(seatCamera.fieldOfView, accusation.IsStage ? 54f : 55f, weight);
         atmosphere.AccusationStage(accusation.IsStage, accusation.Accuser, accusation.Target, heads);
     }
 

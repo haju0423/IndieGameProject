@@ -8,7 +8,8 @@ using UnityEngine.UI;
 // The room commits the verdict immediately. Hold the previous presentation until the reveal.
 internal sealed class Play2AccusationScene
 {
-    internal const float CutAt = .90f, StageAt = 2.02f, RevealAt = 5.15f, Duration = 7.55f;
+    internal const float CutAt = 2.25f, StageAt = 4.00f, RevealAt = 7.65f, Duration = 10.40f;
+    internal const float StageTransitionAt = StageAt - .28f;
     private static readonly Color Cream = Play2UGui.Hex("FFF0D1");
     private static readonly Color Amber = Play2UGui.Hex("F0CA83");
     private static readonly Color Red = Play2UGui.Hex("B74432");
@@ -27,7 +28,7 @@ internal sealed class Play2AccusationScene
     internal float FinishAt => started + Duration;
     internal int Accuser => confirmed?.turnAccusation.accuser ?? 0;
     internal int Target => confirmed?.turnAccusation.target ?? 0;
-    internal bool IsStage => Playing && Age >= StageAt;
+    internal bool IsStage => Playing && Age >= StageTransitionAt;
     internal bool ResultVisible => Playing && Age >= RevealAt;
 
     internal Play2AccusationScene(RectTransform canvas, TMP_FontAsset font)
@@ -50,7 +51,7 @@ internal sealed class Play2AccusationScene
         targetFace = MakeFace(graphic, .19f, 8);
 
         var stage = Play2UGui.Rect("Verdict typography", overlay, Vector2.zero, Vector2.zero);
-        stage.anchorMin = stage.anchorMax = new Vector2(.58f, .5f);
+        stage.anchorMin = stage.anchorMax = new Vector2(.5f, .5f);
         seal = Play2UGui.Rect("Stamp", stage, Vector2.zero, new Vector2(506, 108));
         caption = Play2UGui.Text("Call", seal, "", Vector2.zero, seal.sizeDelta, 70, Cream, font, style: FontStyles.Bold);
         Play2HudArt.Fit((TextMeshProUGUI)caption, 36);
@@ -76,7 +77,7 @@ internal sealed class Play2AccusationScene
     {
         var frame = Play2HudArt.Plate("Character illustration", parent, new Vector2(0, 3), new Vector2(170, 170), "MarketPanel");
         frame.GetComponent<Image>().color = Ink;
-        frame.anchorMin = frame.anchorMax = new Vector2(.58f + fromCenter, .5f);
+        frame.anchorMin = frame.anchorMax = new Vector2(.5f + fromCenter, .5f);
         frame.localEulerAngles = new Vector3(0, 0, angle);
         var face = Play2UGui.Rect("Face", frame, Vector2.zero, new Vector2(156, 156)).gameObject.AddComponent<RawImage>();
         face.raycastTarget = false;
@@ -130,15 +131,26 @@ internal sealed class Play2AccusationScene
         bool result = ResultVisible;
         letterbox.alpha = Mathf.Min(Mathf.Clamp01(age / .25f), Mathf.Clamp01((Duration - age) / .42f));
         graphic.gameObject.SetActive(cut);
-        graphicFade.alpha = cut ? Mathf.Min(Mathf.Clamp01((age - CutAt) / .085f), Mathf.Clamp01((StageAt - age) / .20f)) : 0;
-        shade.color = new Color(.04f, .018f, .025f, first ? .15f : cut ? .44f : .18f * letterbox.alpha);
+        graphicFade.alpha = cut ? Mathf.Min(Mathf.Clamp01((age - CutAt) / .13f), Mathf.Clamp01((StageAt - age) / .28f)) : 0;
+        shade.color = new Color(.04f, .018f, .025f,
+            first ? Mathf.Lerp(.40f, .08f, Mathf.Clamp01(age / .42f)) : cut ? .44f : .12f * letterbox.alpha);
+        if (cut)
+        {
+            float flyIn = Mathf.SmoothStep(0, 1, (age - CutAt) / .54f);
+            var caller = (RectTransform)accuserFace.transform.parent;
+            var opponent = (RectTransform)targetFace.transform.parent;
+            caller.anchoredPosition = new Vector2(-125 * (1 - flyIn), 3);
+            opponent.anchoredPosition = new Vector2(125 * (1 - flyIn), -4);
+            caller.localScale = Vector3.one * Mathf.Lerp(.86f, 1.10f, flyIn);
+            opponent.localScale = Vector3.one * Mathf.Lerp(.86f, 1.03f, flyIn);
+        }
         seal.gameObject.SetActive(!first);
         pairing.gameObject.SetActive(!first);
         detail.gameObject.SetActive(result);
 
-        seal.anchoredPosition = new Vector2(0, cut ? 0 : -155);
-        pairing.rectTransform.anchoredPosition = new Vector2(0, cut ? -123 : -199);
-        detail.rectTransform.anchoredPosition = new Vector2(0, -231);
+        seal.anchoredPosition = new Vector2(0, cut ? 0 : -200);
+        pairing.rectTransform.anchoredPosition = new Vector2(0, cut ? -126 : -241);
+        detail.rectTransform.anchoredPosition = new Vector2(0, -269);
         seal.localEulerAngles = new Vector3(0, 0, cut ? -7 : 0);
         float impactAge = cut ? age - CutAt : age - RevealAt;
         seal.localScale = Vector3.one * (cut || result ? Mathf.Lerp(1.20f, 1f, Mathf.Clamp01(impactAge / .22f)) : .63f);

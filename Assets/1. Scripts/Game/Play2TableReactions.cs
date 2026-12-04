@@ -134,7 +134,7 @@ internal sealed class Play2TableReactions
     internal void BeginAccusation(int accuser, int target)
     {
         Close();
-        Begin(accuser, target, Play2Gesture.Point, .25f);
+        Begin(accuser, target, Play2Gesture.Point, .71f);
     }
 
     private void Begin(int seat, int target, Play2Gesture gesture, float delay)
@@ -232,7 +232,8 @@ internal sealed class Play2TableReactions
                 var hand = GestureHand(i);
                 if (gestures[i] == Play2Gesture.Celebrate)
                     hand.Gesture(table.TableCenter, Vector3.Lerp(origin, heads[i].position, .35f), elapsed, gestures[i]);
-                else hand.Gesture(inShot ? heads[targets[i]].position : eyes[targets[i]].position, origin, elapsed, gestures[i]);
+                else hand.Gesture(inShot ? heads[targets[i]].position : eyes[targets[i]].position, origin, elapsed,
+                    gestures[i], strongPoint: inShot);
             }
             float weight = Mathf.Min(Mathf.Clamp01(elapsed / .2f), Mathf.Clamp01((1.33f - elapsed) / .3f));
             // Modest head turn keeps the original seated rig and card-holding arm intact.
