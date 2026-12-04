@@ -518,6 +518,7 @@ internal sealed partial class Play2TableHud
         if (!acting || !sameWindow || previous.currentSeat != game.currentSeat)
             CloseActionPanels();
         DrawActions();
+        if (sizing.gameObject.activeSelf) RefreshWagerTargets();
         if (acting && game.canAccuseOnTurn && (previous?.version != game.version || suspects.Length == 0))
         {
             suspects = game.seats.Where(s => s.dealtIn && s.seat != packet.viewerSeat && s.status != (int)HoldemSeatStatus.Folded).Select(s => s.seat).ToArray();
@@ -571,6 +572,7 @@ internal sealed partial class Play2TableHud
 
     private void OpenSettings()
     {
+        handGuide.CloseStrengthInfo();
         CloseActionPanels();
         ClearSelection();
         settings.Open();
@@ -711,6 +713,7 @@ internal sealed partial class Play2TableHud
             return;
         }
         if (chatFocused) return;
+        if (keyboard.escapeKey.wasPressedThisFrame && handGuide.CloseStrengthInfo()) return;
         if (handGuide.IsOpen)
         {
             if (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame) handGuide.Close();
@@ -903,6 +906,7 @@ internal sealed partial class Play2TableHud
         target.text = $"{betAmount - paid}칩";
         betHand.text = packet.game.legal.callAmount > 0 ? $"콜 {packet.game.legal.callAmount}칩 포함" : "";
         amountSlider.SetValueWithoutNotify(betAmount > maximumBet ? maximumBet + 1 : betAmount);
+        RefreshWagerTargets();
     }
 
     private void UpdateSuspect()

@@ -44,11 +44,11 @@ internal sealed class Play2TableAudio : MonoBehaviour
     internal void TakePhoto() => Play(shutter, .45f);
     internal void Accusation(bool success) => Play(success ? caught : missed, .5f);
 
-    internal void Check()
+    internal void Check(bool second = false)
     {
         if (Time.unscaledTime - lastCheck < .1f) return;
         lastCheck = Time.unscaledTime;
-        Play(check, .4f);
+        Play(check, second ? .34f : .4f);
     }
 
     internal void Fold()

@@ -25,6 +25,8 @@ public sealed class Play2TablePreview : MonoBehaviour
     private const float ShowdownLeadIn = .93f;
     private const float BetweenHandReveals = 1.35f;
     private const float LastHandReadTime = 1.65f;
+    private const float RunoutHandLeadIn = .62f, RunoutLastHandRead = .92f;
+    private const float RunoutRiverRead = 1.26f;
     private float beatUntil;
     private int[] revealOrder = Array.Empty<int>();
     private int openedHands;
@@ -437,9 +439,12 @@ public sealed class Play2TablePreview : MonoBehaviour
         }
     }
 
+    internal int ChipAimSeat => reactions?.AimSeat ?? 0;
+    internal void ToggleChipAim(int seat) => reactions?.ToggleAim(seat);
+
     internal bool Submit(HoldemWireRequest request)
     {
-        if (request.type == "act") request.chipAimSeat = reactions?.AimSeat ?? 0;
+        if (request.type == "act") request.chipAimSeat = ChipAimSeat;
         if (session == null || !session.Submit(request)) return false;
         if (request.type == "act") reactions?.ClearAim();
         return true;
@@ -564,8 +569,9 @@ public sealed class Play2TablePreview : MonoBehaviour
             {
                 lockedRunout = true;
                 showdownSeats = ViewerRelativeShowdownSeats(exposed.Select(seat => seat.seat));
-                runoutBoardAfter = Time.unscaledTime + 1.5f + (exposed.Length - 1) * .46f;
-                StartCoroutine(RevealLockedRunout(exposed));
+                float spacing = exposed.Length == 2 ? .82f : .64f;
+                runoutBoardAfter = Time.unscaledTime + RunoutHandLeadIn + (exposed.Length - 1) * spacing + RunoutLastHandRead;
+                StartCoroutine(RevealLockedRunout(exposed, spacing));
             }
         }
         ScheduleBoardCards(game.board.Length, sameHand);
@@ -589,6 +595,7 @@ public sealed class Play2TablePreview : MonoBehaviour
                 if (Time.unscaledTime < beatUntil) return;
                 if (lockedRunout)
                 {
+                    if (VisibleBoardCount == boardCards.Length && Time.time - boardLandedAt[^1] < RunoutRiverRead) return;
                     Showdown = ShowdownBeat.Award;
                     beatUntil = Time.unscaledTime + 1.6f;
                     ShowAwardWinners();
@@ -691,12 +698,12 @@ public sealed class Play2TablePreview : MonoBehaviour
             StartCoroutine(DealBoardCard(board++, first, animate));
     }
 
-    private IEnumerator RevealLockedRunout(HoldemSeatPacket[] seats)
+    private IEnumerator RevealLockedRunout(HoldemSeatPacket[] seats, float spacing)
     {
-        yield return new WaitForSecondsRealtime(.50f);
+        yield return new WaitForSecondsRealtime(RunoutHandLeadIn);
         for (int i = 0; i < seats.Length; i++)
         {
-            if (i != 0) yield return new WaitForSecondsRealtime(.46f);
+            if (i != 0) yield return new WaitForSecondsRealtime(spacing);
             var seat = seats[i];
             grips[seat.seat - 1]?.Reveal(seat.visibleCards[0], seat.visibleCards[1]);
             shownRunoutSeats |= 1 << seat.seat;
@@ -722,7 +729,7 @@ public sealed class Play2TablePreview : MonoBehaviour
                 while (chips.FinishedSweep < ticket) yield return null;
                 waitingForSweep--;
             }
-            float delay = (index - groupStart) * (lockedRunout ? .67f : .11f);
+            float delay = (index - groupStart) * (lockedRunout ? .52f : .11f);
             if (delay > 0f) yield return new WaitForSeconds(delay);
         }
         var card = Instantiate(cardPrefab, tabletop);
@@ -749,8 +756,13 @@ public sealed class Play2TablePreview : MonoBehaviour
             motion.Initialization();
             motion.PlayFeedbacks();
 
-            yield return new WaitForSeconds(BoardSlideDuration + BoardBackHold);
+            bool lastRunoutCard = lockedRunout && index == boardCards.Length - 1;
+            float backHold = !lockedRunout ? BoardBackHold : lastRunoutCard ? 1.03f : .42f;
+            yield return new WaitForSeconds(BoardSlideDuration + backHold);
             while (state.game.board.Length <= index) yield return null;
+            if (lastRunoutCard)
+                while (boardCards[index - 1] == null || Time.time < boardLandedAt[index - 1] + .94f)
+                    yield return null;
         }
         SetCardValue(card, state.game.board[index]);
         front.enabled = true;

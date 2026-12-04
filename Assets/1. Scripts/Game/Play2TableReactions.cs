@@ -56,7 +56,7 @@ internal sealed class Play2TableReactions
         Play2HudArt.Button("Finger Gesture", menu, "손가락 욕", new Vector2(60, 14), new Vector2(109, 36),
             "PlayingAction", Play2UGui.Cream, font, () => Send(true), 15);
         var aimButton = Play2HudArt.Button("Aim Bet", menu, "칩 던질 상대", new Vector2(0, -25), new Vector2(222, 32),
-            "PlayingAction", Play2UGui.Cream, font, () => { AimSeat = AimSeat == selected ? 0 : selected; Close(); }, 15);
+            "PlayingAction", Play2UGui.Cream, font, () => { ToggleAim(selected); Close(); }, 15);
         aimButtonLabel = aimButton.GetComponentInChildren<TextMeshProUGUI>();
         aimLabel = Play2UGui.Text("Bet Aim", canvas, "베팅 조준", Vector2.zero, new Vector2(110, 25), 15,
             Play2UGui.Cream, font, style: FontStyles.Bold);
@@ -287,6 +287,7 @@ internal sealed class Play2TableReactions
         return target >= 1 && target <= 4 && (finger || kind == 'W');
     }
 
+    internal void ToggleAim(int seat) => AimSeat = AimSeat == seat ? 0 : seat;
     internal void ClearAim() => AimSeat = 0;
 
     internal void Release()

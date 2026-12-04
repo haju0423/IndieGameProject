@@ -339,8 +339,11 @@ internal sealed class Play2TableChips : MonoBehaviour
             Vector3 left = Vector3.Cross(toward, Vector3.up);
             Vector3 felt = transform.position - toward * .40f + left * .17f + Vector3.up * .014f;
             hands[index].TapCheck(felt, toward, elapsed);
-            if (elapsed >= Play2BettingHand.CheckContact && elapsed - Time.deltaTime < Play2BettingHand.CheckContact)
+            float previous = elapsed - Time.deltaTime;
+            if (previous < Play2BettingHand.CheckContact && elapsed >= Play2BettingHand.CheckContact)
                 sound.Check();
+            if (previous < Play2BettingHand.CheckSecondContact && elapsed >= Play2BettingHand.CheckSecondContact)
+                sound.Check(second: true);
         }
     }
 
