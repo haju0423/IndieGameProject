@@ -232,7 +232,7 @@ public sealed class Play2TablePreview : MonoBehaviour
         {
             for (int i = 0; i < postures.Length; i++)
             {
-                bool accusing = cinematic && i + 1 == accusation.Accuser && accusation.Age < Play2AccusationScene.CutAt;
+                bool accusing = cinematic && i + 1 == accusation.Accuser && !accusation.IsStage;
                 postures[i].Animate(i + 1 == viewer && !cinematic, chips.WaitToStand(i), accusing);
                 if (i + 1 != viewer)
                 {
@@ -299,6 +299,8 @@ public sealed class Play2TablePreview : MonoBehaviour
             head.rotation = Quaternion.AngleAxis(seatLookYaw[i], Vector3.up) * head.rotation;
         }
         emotes?.Animate(viewer, seatLookYaw, chips, reactions);
+        reactions?.AnimateAccusation(cinematic ? accusation.Accuser : 0, cinematic ? accusation.Target : 0,
+            cinematic ? accusation.Age : 0f);
         frontEnd.AlignTableLabels();
     }
 
@@ -453,21 +455,32 @@ public sealed class Play2TablePreview : MonoBehaviour
 
     private void BeginAccusation(int accuser, int target)
     {
-        reactions.BeginAccusation(accuser, target);
+        reactions.BeginAccusation(accuser);
         tableAudio.AccusationCall();
     }
 
     private void FrameAccusation()
     {
         float age = accusation.Age;
-        int focus = accusation.IsStage ? accusation.Target : accusation.Accuser;
-        var head = heads[focus - 1];
-        Vector3 inward = Vector3.ProjectOnPlane(tabletop.position - head.position, Vector3.up).normalized;
-        Vector3 across = Vector3.Cross(Vector3.up, inward);
-        Vector3 point = head.position + Vector3.up * (accusation.IsStage ? -.10f : -.14f);
-        float distance = accusation.IsStage ? Mathf.Lerp(1.78f, 1.66f,
-            Mathf.InverseLerp(Play2AccusationScene.StageAt, Play2AccusationScene.RevealAt, age)) : 1.85f;
-        Vector3 position = point + inward * distance + across * (accusation.IsStage ? .39f : .64f) + Vector3.up * .24f;
+        bool stage = accusation.IsStage;
+        var caller = heads[accusation.Accuser - 1];
+        var respondent = heads[accusation.Target - 1];
+        Vector3 line = Vector3.ProjectOnPlane(respondent.position - caller.position, Vector3.up).normalized;
+        Vector3 across = Vector3.Cross(Vector3.up, line);
+        // Shoot across the pointing arm from the side that keeps the hand and the face apart.
+        Vector3 left = -players[accusation.Accuser - 1].transform.right;
+        if (Vector3.Dot(left, across) < 0f) across = -across;
+        Vector3 point = caller.position + line * .24f - Vector3.up * .20f;
+        Vector3 offset = across * 1.42f + line * .73f + Vector3.up * .23f;
+        if (stage)
+        {
+            Vector3 inward = Vector3.ProjectOnPlane(tabletop.position - respondent.position, Vector3.up).normalized;
+            Vector3 side = Vector3.Cross(Vector3.up, inward);
+            float approach = Mathf.InverseLerp(Play2AccusationScene.StageAt, Play2AccusationScene.RevealAt, age);
+            point = respondent.position - Vector3.up * .14f;
+            offset = inward * Mathf.Lerp(1.50f, 1.34f, approach) + side * .34f + Vector3.up * .19f;
+        }
+        Vector3 position = point + offset;
         float enter = Mathf.SmoothStep(0f, 1f, age / .30f);
         float leave = Mathf.SmoothStep(0f, 1f, (Play2AccusationScene.Duration - age) / .47f);
         float weight = enter * leave;

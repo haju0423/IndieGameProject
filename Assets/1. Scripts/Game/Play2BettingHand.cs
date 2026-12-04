@@ -177,7 +177,31 @@ internal sealed class Play2BettingHand
         if (viewModel != null) viewModel.SetActive(false);
     }
 
-    internal void Gesture(Vector3 target, Vector3 origin, float elapsed, Play2Gesture gesture, bool strongPoint = false)
+    internal void AccusationPoint(Vector3 target, Vector3 lens, float time)
+    {
+        upper.localRotation = upperRest;
+        lower.localRotation = lowerRest;
+        wrist.localRotation = wristRest;
+        Vector3 home = wrist.position;
+        Vector3 shoulder = upper.position;
+        Vector3 direction = (target - shoulder).normalized;
+        float reach = Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, home);
+        Vector3 windup = shoulder + direction * (.29f * reach) + Vector3.up * (.28f * reach);
+        Vector3 extended = shoulder + direction * (.965f * reach);
+        float gather = Mathf.SmoothStep(0f, 1f, (time - .46f) / .61f);
+        float strike = Mathf.SmoothStep(0f, 1f, (time - 1.08f) / .28f);
+        float release = Mathf.SmoothStep(0f, 1f, (time - 3.39f) / .29f);
+        Vector3 tip = Vector3.Lerp(Vector3.Lerp(Vector3.Lerp(home, windup, gather), extended, strike), home, release);
+        Play2TableArm.Reach(upper, lower, wrist, tip);
+
+        float blend = gather * (1f - release);
+        Vector3 dorsal = (lens - wrist.position).normalized + Vector3.up * .28f;
+        Quaternion aim = fingers.PointingRotation(left, target - wrist.position, dorsal);
+        wrist.rotation = Quaternion.Slerp(wrist.rotation, aim, blend);
+        fingers.SetAccusationPoint(left, blend);
+    }
+
+    internal void Gesture(Vector3 target, Vector3 origin, float elapsed, Play2Gesture gesture)
     {
         float rise = Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / .22f));
         float fall = Mathf.SmoothStep(0, 1, Mathf.Clamp01((elapsed - 1.05f) / .28f));
@@ -189,8 +213,8 @@ internal sealed class Play2BettingHand
         if (gesture == Play2Gesture.Point)
         {
             if (camera == null)
-                point = origin + toward * ((strongPoint ? .43f : .22f) * weight)
-                    + Vector3.up * ((strongPoint ? .07f : .12f) * weight);
+                point = origin + toward * (.22f * weight)
+                    + Vector3.up * (.12f * weight);
         }
         else if (gesture == Play2Gesture.ThumbsDown)
         {
