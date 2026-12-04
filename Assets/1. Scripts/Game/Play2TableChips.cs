@@ -16,6 +16,8 @@ internal sealed class Play2TableChips : MonoBehaviour
     private bool hideTravelling, gatheringLastPot;
     private readonly Transform[] moving = new Transform[4];
     private readonly Play2BettingHand[] hands = new Play2BettingHand[4];
+    private readonly bool[] checkQueued = new bool[4];
+    private readonly float[] checkStarted = { -1f, -1f, -1f, -1f };
     private readonly Queue<(HoldemHistoryEntryPacket bet, int sweep, int chips)> beats = new();
     private Play2WagerFelt felt;
     private int sweeping, sweepCount;
@@ -47,7 +49,9 @@ internal sealed class Play2TableChips : MonoBehaviour
         return false;
     }
     internal bool IsAnimating => activeSeat >= 0 || beats.Count > 0 || sweeping != 0;
-    internal bool IsBetting(int index)
+    internal bool IsBetting(int index) => checkQueued[index] || checkStarted[index] >= 0f || HasWagerMotion(index);
+
+    private bool HasWagerMotion(int index)
     {
         if (activeSeat == index) return true;
         foreach (var beat in beats) if (beat.bet?.seat == index + 1) return true;
@@ -187,7 +191,7 @@ internal sealed class Play2TableChips : MonoBehaviour
         {
             var entry = history.entries[i];
             if (entry.seat < 1 || entry.seat > moving.Length) continue;
-            if (entry.hasAction && entry.action == (int)BettingActionKind.Check) sound.Check();
+            if (entry.hasAction && entry.action == (int)BettingActionKind.Check) checkQueued[entry.seat - 1] = true;
             if (entry.hasAction && entry.action == (int)BettingActionKind.Fold
                 || entry.kind == (int)HoldemHistoryKind.FixedFold) sound.Fold();
             if (!entry.hasAction || entry.amount <= 0) continue;
@@ -248,6 +252,7 @@ internal sealed class Play2TableChips : MonoBehaviour
             }
             else FreeHand(cheekSeat).RubCheek(FaceFrame(cheekSeat).TransformPoint(rubAnchor), eyes[cheekSeat], elapsed);
         }
+        UpdateChecks();
         if (activeSeat < 0) return;
         int index = activeSeat;
         float time = Time.time - began;
@@ -306,6 +311,37 @@ internal sealed class Play2TableChips : MonoBehaviour
             foreach (var token in allInStack) token.gameObject.SetActive(false);
         hands[activeSeat].Rest();
         activeSeat = -1;
+    }
+
+    private void UpdateChecks()
+    {
+        for (int index = 0; index < checkStarted.Length; index++)
+        {
+            if (checkStarted[index] < 0f && !checkQueued[index]) continue;
+            bool occupied = HasWagerMotion(index) || cheekSeat == index;
+            float elapsed = Time.time - checkStarted[index];
+            if (checkStarted[index] >= 0f && (occupied || elapsed >= Play2BettingHand.CheckEnd))
+            {
+                checkStarted[index] = -1f;
+                if (!occupied) RestHand(index);
+            }
+            if (occupied) continue;
+            if (checkStarted[index] < 0f)
+            {
+                if (!checkQueued[index]) continue;
+                checkQueued[index] = false;
+                if (index + 1 != viewer && !players[index].activeInHierarchy) continue;
+                checkStarted[index] = Time.time;
+                FreeHand(index).BeginFreeHandMotion();
+                elapsed = 0f;
+            }
+            Vector3 toward = Vector3.ProjectOnPlane(transform.position - eyes[index].position, Vector3.up).normalized;
+            Vector3 left = Vector3.Cross(toward, Vector3.up);
+            Vector3 felt = transform.position - toward * .40f + left * .17f + Vector3.up * .014f;
+            hands[index].TapCheck(felt, toward, elapsed);
+            if (elapsed >= Play2BettingHand.CheckContact && elapsed - Time.deltaTime < Play2BettingHand.CheckContact)
+                sound.Check();
+        }
     }
 
     private void StartBet(HoldemHistoryEntryPacket entry)
@@ -400,7 +436,7 @@ internal sealed class Play2TableChips : MonoBehaviour
             if (cheekSeat >= 0) hands[cheekSeat]?.Rest();
             cheekSeat = target;
             cheekStarted = Time.time;
-            FreeHand(target).BeginCheek();
+            FreeHand(target).BeginFreeHandMotion();
             Vector3 v = Vector3.ProjectOnPlane(dropPoint - hitPoint, Vector3.up) * 3.3f;
             felt.Throw(hitPoint, chip.localRotation, v + Vector3.up * .09f, new Vector3(5.5f, -9f, 3.5f));
             chip.gameObject.SetActive(false);
@@ -565,6 +601,8 @@ internal sealed class Play2TableChips : MonoBehaviour
         RestoreFlinch();
         foreach (var token in allInStack) if (token != null) token.gameObject.SetActive(false);
         beats.Clear();
+        Array.Clear(checkQueued, 0, checkQueued.Length);
+        for (int i = 0; i < checkStarted.Length; i++) checkStarted[i] = -1f;
         felt?.Clear();
         cheekSeat = -1;
         FinishedSweep = RequestedSweep;

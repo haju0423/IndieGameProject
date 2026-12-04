@@ -33,7 +33,7 @@ namespace Poker.Application
                 var error = FindConnected(connection, out var member);
                 if (error != HoldemRoomError.None) return error;
                 var game = ReadGameSnapshot(member);
-                if (game?.HandId != handId || sides < 1 || sides > 3 || game.OwnCardCount != 2)
+                if (game?.HandId != handId || game.Result == null || sides < 1 || sides > 3 || game.OwnCardCount != 2)
                     return HoldemRoomError.CoreRejected;
                 var own = game.GetSeatAt(member.Seat.Value - 1);
                 if (own.Status != HoldemSeatStatus.Folded) return HoldemRoomError.CoreRejected;
@@ -42,7 +42,6 @@ namespace Poker.Application
                 var prior = foldedCards[index];
                 int mask = sides;
                 if (prior != null) mask |= (prior[0] >= 0 ? 1 : 0) | (prior[1] >= 0 ? 2 : 0);
-                if (mask == 3 && game.Result == null) return HoldemRoomError.CoreRejected;
                 var shown = new[] { (mask & 1) != 0 ? game.GetOwnCard(0).Id : -1,
                     (mask & 2) != 0 ? game.GetOwnCard(1).Id : -1 };
                 if (prior != null && prior[0] == shown[0] && prior[1] == shown[1]) return HoldemRoomError.None;

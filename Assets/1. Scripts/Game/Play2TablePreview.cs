@@ -151,7 +151,13 @@ public sealed class Play2TablePreview : MonoBehaviour
     internal void SetRabbitVisible(bool visible) => rabbitCards.Visible = visible;
     internal Vector3 RabbitLabelPoint => seatCamera.WorldToViewportPoint(rabbitCards.LabelPoint);
     internal void PresentRabbit(int count, int[] values, bool visible)
-        => rabbitCards.Present(count, values, FeltFacing, visible);
+    {
+        int firstSlot = state?.game?.board?.Length ?? 0;
+        float centerSlot = firstSlot + (count - 1) * .5f;
+        var facing = FeltFacing;
+        Vector3 center = facing * new Vector3((centerSlot - 2f) * BoardSpacing, .009f, BoardZ);
+        rabbitCards.Present(count, values, facing, center, BoardSpacing, DealOrigin, visible);
+    }
     internal bool RabbitCardAt(Vector2 position) => rabbitCards.Contains(seatCamera, position);
     internal void SetRabbitHover(bool hover) => rabbitCards.SetHover(hover);
     internal float BoardTopViewportY => seatCamera.WorldToViewportPoint(tabletop.position

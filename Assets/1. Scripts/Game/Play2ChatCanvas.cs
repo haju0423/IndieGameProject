@@ -33,14 +33,21 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private Image composerSurface;
     private Image inputBackground;
     private Button chatTab;
+    // Seat IDs remain tied to the same characters when opponents move around the table.
+    private Texture2D portraitAtlas;
+    private static readonly Color[] SpeakerColors = {
+        Play2UGui.Hex("F2C194"), Play2UGui.Hex("BBD2ED"), Play2UGui.Hex("BED6AD"), Play2UGui.Hex("DAC6EA")
+    };
     private readonly List<MessageRow> rows = new();
     private sealed class MessageRow
     {
         internal RectTransform Root;
         internal HorizontalLayoutGroup Line;
         internal TMP_Text Speaker, Text;
-        internal LayoutElement SpeakerSize, BubbleSize;
+        internal LayoutElement BodySize, BubbleSize;
         internal Image Bubble;
+        internal RawImage Portrait;
+        internal bool ShowIdentity;
         internal int Seat;
     }
     private UnityEngine.UI.Outline inputFocus;
@@ -91,6 +98,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     internal void Initialize(Play2TablePreview owner)
     {
         table = owner;
+        portraitAtlas = Resources.Load<Texture2D>("ChatPortraits/SeatEmotes");
         roomSession = Play2RoomSession.Current;
         roomSession.ChatReceived += ReceiveChat;
         BuildLayout();
@@ -633,6 +641,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         if (index == rows.Count) rows.Add(CreateMessageRow());
         var row = rows[index];
         row.Seat = seat;
+        row.ShowIdentity = recordsOpen || seat <= 0 || index == 0 || rows[index - 1].Seat != seat;
         row.Speaker.text = seat > 0 && seat == packet?.viewerSeat ? "나" : name;
         row.Text.text = text;
         PaintRow(row);
@@ -643,17 +652,30 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     {
         bool own = !recordsOpen && row.Seat > 0 && row.Seat == packet?.viewerSeat;
         row.Line.childAlignment = own ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
-        row.Speaker.transform.SetSiblingIndex(own ? 1 : 0);
-        row.Speaker.alignment = own ? TextAlignmentOptions.TopRight : TextAlignmentOptions.TopLeft;
-        row.SpeakerSize.minWidth = row.SpeakerSize.preferredWidth = own ? 22 : 42;
-        row.Speaker.color = own ? Play2HudArt.MarketAccent : Play2HudArt.MarketMuted;
+        int portrait = row.Seat - 1;
+        bool showPortrait = !recordsOpen && portrait >= 0 && portrait < SpeakerColors.Length && portraitAtlas != null;
+        row.Portrait.gameObject.SetActive(showPortrait);
+        row.Portrait.enabled = showPortrait && row.ShowIdentity;
+        if (showPortrait)
+        {
+            row.Portrait.texture = portraitAtlas;
+            row.Portrait.uvRect = new Rect((portrait % 2) * .5f, portrait < 2 ? .5f : 0f, .5f, .5f);
+        }
+        row.Portrait.transform.SetSiblingIndex(own ? 1 : 0);
+        row.Speaker.gameObject.SetActive(row.ShowIdentity);
+        row.Speaker.alignment = own ? TextAlignmentOptions.MidlineRight : TextAlignmentOptions.MidlineLeft;
+        row.Speaker.color = row.Seat >= 1 && row.Seat <= SpeakerColors.Length
+            ? SpeakerColors[row.Seat - 1] : Play2HudArt.MarketMuted;
         row.Bubble.color = own ? Play2UGui.Hex("344C3A") : Play2UGui.Hex("2B352F");
         if (!village) row.Bubble.color = own ? Play2UGui.Hex("305246") : Play2UGui.Hex("253737");
         row.Text.color = village ? Play2HudArt.MarketInk : ChatText;
 
         float width = Mathf.Clamp(
             row.Text.GetPreferredValues(row.Text.text, 1000, 1000).x + 16f,
-            34f, own ? 194f : 174f);
+            40f, 210f);
+        if (row.ShowIdentity)
+            width = Mathf.Max(width, Mathf.Min(210f, row.Speaker.GetPreferredValues(row.Speaker.text).x + 4f));
+        row.BodySize.minWidth = row.BodySize.preferredWidth = width;
         row.BubbleSize.minWidth = row.BubbleSize.preferredWidth = width;
         row.BubbleSize.preferredHeight = Mathf.Max(28f,
             Mathf.Ceil(row.Text.GetPreferredValues(row.Text.text, width - 16f, 10000f).y) + 10f);
@@ -665,20 +687,32 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         var line = root.gameObject.AddComponent<HorizontalLayoutGroup>();
         line.childControlWidth = line.childControlHeight = true;
         line.childForceExpandWidth = line.childForceExpandHeight = false;
-        line.padding = new RectOffset(3, 3, 0, 0);
-        line.spacing = 5;
+        line.padding = new RectOffset(4, 4, 0, 0);
+        line.spacing = 7;
 
-        var speaker = Play2UGui.Text("Speaker", root, "", Vector2.zero, Vector2.zero, 14,
+        var portrait = Play2UGui.Rect("Portrait", root, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
+        portrait.raycastTarget = false;
+        var portraitSize = portrait.gameObject.AddComponent<LayoutElement>();
+        portraitSize.minWidth = portraitSize.preferredWidth = 27;
+        portraitSize.preferredHeight = 27;
+        var body = Play2UGui.Rect("Message Body", root, Vector2.zero, Vector2.zero);
+        var bodySize = body.gameObject.AddComponent<LayoutElement>();
+        var content = body.gameObject.AddComponent<VerticalLayoutGroup>();
+        content.childControlWidth = content.childControlHeight = true;
+        content.childForceExpandWidth = true;
+        content.childForceExpandHeight = false;
+        content.spacing = 2;
+
+        var speaker = Play2UGui.Text("Speaker", body, "", Vector2.zero, Vector2.zero, 14,
             Play2HudArt.MarketMuted, Font, TextAlignmentOptions.TopLeft, FontStyles.Bold);
-        speaker.margin = new Vector4(0, 6, 0, 0);
         speaker.richText = false;
         speaker.textWrappingMode = TextWrappingModes.NoWrap;
         speaker.overflowMode = TextOverflowModes.Ellipsis;
         Play2HudArt.Fit(speaker, 11);
         var speakerSize = speaker.gameObject.AddComponent<LayoutElement>();
-        speakerSize.preferredHeight = 25;
+        speakerSize.preferredHeight = 16;
 
-        var bubble = Play2HudArt.Plate("Message Bubble", root, Vector2.zero, Vector2.zero, "MarketButton");
+        var bubble = Play2HudArt.Plate("Message Bubble", body, Vector2.zero, Vector2.zero, "MarketButton");
         var bubbleSize = bubble.gameObject.AddComponent<LayoutElement>();
         var text = Play2UGui.Text("Message", bubble, "", Vector2.zero, Vector2.zero, 16,
             ChatText, Font, TextAlignmentOptions.MidlineLeft);
@@ -689,7 +723,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         text.rectTransform.offsetMax = new Vector2(-8, -4);
         return new MessageRow
         {
-            Root = root, Line = line, Speaker = speaker, SpeakerSize = speakerSize,
+            Root = root, Line = line, Speaker = speaker, BodySize = bodySize, Portrait = portrait,
             Bubble = bubble.GetComponent<Image>(), BubbleSize = bubbleSize, Text = text
         };
     }

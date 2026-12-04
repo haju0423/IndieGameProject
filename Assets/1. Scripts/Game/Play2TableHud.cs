@@ -57,7 +57,7 @@ internal sealed partial class Play2TableHud
     private readonly UnityEngine.UI.Button[] potButtons = new UnityEngine.UI.Button[4];
     private UnityEngine.UI.Slider amountSlider;
     internal bool CanOpenChat => packet != null && !settings.IsOpen && !handGuide.IsOpen;
-    internal bool CanOpenEmotes => !actionMenuOpen && !sizing.gameObject.activeSelf && !accusation.gameObject.activeSelf;
+    internal bool CanOpenEmotes => !sizing.gameObject.activeSelf && !accusation.gameObject.activeSelf;
     private long WholeStack
     {
         get { var self = packet.game.seats.First(s => s.seat == packet.viewerSeat); return self.stack + self.streetContribution; }
@@ -140,7 +140,7 @@ internal sealed partial class Play2TableHud
         Play2HudArt.Fit(notice, 12);
         noticePanel.gameObject.SetActive(false);
 
-        controls = Play2UGui.Panel("Turn Controls", root, new Vector2(-175, 72), new Vector2(318, 107), Color.clear);
+        controls = Play2UGui.Panel("Turn Controls", root, new Vector2(-177, 69), new Vector2(326, 107), Color.clear);
         controls.anchorMin = controls.anchorMax = new Vector2(1, 0);
         baseActions = controls.gameObject.AddComponent<CanvasGroup>();
         ownTurn = Play2UGui.Rect("Your Turn", controls, new Vector2(-91, 26), new Vector2(102, 34));
@@ -200,7 +200,7 @@ internal sealed partial class Play2TableHud
             new Vector2(101, 34), "MarketButton", Play2HudArt.MarketInk, font, () => ShowFolded(1), 15);
         showRight = Play2HudArt.Button("Show Folded Right", optionalReveal, "오른쪽 공개", Vector2.zero,
             new Vector2(101, 34), "MarketButton", Play2HudArt.MarketInk, font, () => ShowFolded(2), 15);
-        showBoth = Play2HudArt.Button("Show Folded Both", optionalReveal, "두 장 공개", new Vector2(107, 0),
+        showBoth = Play2HudArt.Button("Show Folded Both", optionalReveal, "전체 공개", new Vector2(107, 0),
             new Vector2(101, 34), "MarketButton", Play2HudArt.MarketInk, font, () => ShowFolded(3), 15);
         var rabbitLabel = Play2UGui.Panel("Rabbit Hunting", root, Vector2.zero, new Vector2(172, 25),
             Play2UGui.Hex("153437F2"));
@@ -562,7 +562,7 @@ internal sealed partial class Play2TableHud
 
     private void OpenSettings()
     {
-        CloseMoreActions();
+        CloseActionPanels();
         ClearSelection();
         settings.Open();
     }
@@ -701,11 +701,7 @@ internal sealed partial class Play2TableHud
             if (keyboard.escapeKey.wasPressedThisFrame) settings.Close();
             return;
         }
-        if (chatFocused)
-        {
-            CloseMoreActions();
-            return;
-        }
+        if (chatFocused) return;
         if (handGuide.IsOpen)
         {
             if (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame) handGuide.Close();
@@ -715,8 +711,7 @@ internal sealed partial class Play2TableHud
         bool selecting = sizing.gameObject.activeSelf || accusation.gameObject.activeSelf;
         if (!selecting && keyboard.escapeKey.wasPressedThisFrame)
         {
-            if (actionMenuOpen) CloseMoreActions();
-            else OpenSettings();
+            OpenSettings();
             return;
         }
         if (keyboard.hKey.wasPressedThisFrame && !selecting) handGuide.Toggle();
@@ -763,7 +758,7 @@ internal sealed partial class Play2TableHud
     {
         if (!acting)
         {
-            CloseMoreActions();
+            RefreshTurnControls();
             return;
         }
 
@@ -775,7 +770,6 @@ internal sealed partial class Play2TableHud
         SetAction(2, !legal.bet && !legal.raise && legal.hasAllInTarget ? "올인" : opening ? "베팅" : "레이즈",
             legal.bet || legal.raise || legal.hasAllInTarget);
         SetAction(3, "고발", packet.game.canAccuseOnTurn);
-        turnContext.text = village ? "" : legal.callAmount > 0 ? $"맞추려면 {legal.callAmount}칩" : "추가로 낼 칩 없음";
         RefreshTurnControls();
     }
 
@@ -922,15 +916,14 @@ internal sealed partial class Play2TableHud
     private void PresentOptionalReveals(HoldemGamePacket game, bool settlementReady, bool tableVisible)
     {
         var own = game.seats.FirstOrDefault(seat => seat.viewer);
-        bool folded = tableVisible && own?.status == (int)HoldemSeatStatus.Folded && own.visibleCards?.Length == 2;
-        bool showAfterHand = game.hasResult && settlementReady;
+        bool folded = tableVisible && game.hasResult && settlementReady
+            && own?.status == (int)HoldemSeatStatus.Folded && own.visibleCards?.Length == 2;
         int[] revealed = own?.shownFoldedCards;
         bool leftShown = revealed?.Length == 2 && revealed[0] >= 0;
         bool rightShown = revealed?.Length == 2 && revealed[1] >= 0;
-        bool canChooseSide = showAfterHand || (!game.hasResult && !leftShown && !rightShown);
-        showLeft.gameObject.SetActive(folded && canChooseSide && !leftShown);
-        showRight.gameObject.SetActive(folded && canChooseSide && !rightShown);
-        showBoth.gameObject.SetActive(folded && showAfterHand && (!leftShown || !rightShown));
+        showLeft.gameObject.SetActive(folded && !leftShown);
+        showRight.gameObject.SetActive(folded && !rightShown);
+        showBoth.gameObject.SetActive(folded && (!leftShown || !rightShown));
         optionalReveal.gameObject.SetActive(showLeft.gameObject.activeSelf || showRight.gameObject.activeSelf || showBoth.gameObject.activeSelf);
         if (optionalReveal.gameObject.activeSelf)
         {
@@ -957,7 +950,7 @@ internal sealed partial class Play2TableHud
 
     private void ShowFolded(int sides)
     {
-        if (packet?.game == null) return;
+        if (packet?.game?.hasResult != true || !wasSettlementReady) return;
         var request = Command("show-folded");
         request.action = sides;
         if (table.Submit(request)) requestedOptionalRevealFor = packet.game.handId;
@@ -1007,7 +1000,6 @@ internal sealed partial class Play2TableHud
 
     private void CloseActionPanels()
     {
-        CloseMoreActions();
         sizing.gameObject.SetActive(false);
         accusation.gameObject.SetActive(false);
         SetPickerOpen(false);

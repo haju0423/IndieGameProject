@@ -114,14 +114,15 @@ namespace Poker.Foundation.Tests
             Assert.That(Disclosure(first, "show-folded", 1).Response.accepted, Is.False);
             Assert.That(Disclosure(first, "rabbit").Response.accepted, Is.False);
             Act(first, BettingActionKind.Fold);
-            Assert.That(Disclosure(first, "show-folded", 3).Response.accepted, Is.False);
-            AssertAccepted(Disclosure(first, "show-folded", 2));
-            Assert.That(Disclosure(first, "show-folded", 1).Response.accepted, Is.False);
-            Assert.That(Read((first + 1) % 4).game.seats[first].shownFoldedCards, Is.EqualTo(new[] { -1, originalCards[2 * first + 1] }));
+            for (int sides = 1; sides <= 3; sides++)
+                Assert.That(Disclosure(first, "show-folded", sides).Response.accepted, Is.False);
+            Assert.That(Read((first + 1) % 4).game.seats[first].shownFoldedCards, Is.Null);
             while (!Read(0).game.hasResult) Act(Read(0).game.currentSeat - 1, BettingActionKind.Fold);
             var result = Read(0).game;
             Assert.That(result.rabbitCardCount, Is.EqualTo(3));
             Assert.That(result.rabbitCards, Is.Empty);
+            AssertAccepted(Disclosure(first, "show-folded", 2));
+            Assert.That(Read((first + 1) % 4).game.seats[first].shownFoldedCards, Is.EqualTo(new[] { -1, originalCards[2 * first + 1] }));
             AssertAccepted(Disclosure(first, "show-folded", 3));
             AssertAccepted(Disclosure(0, "rabbit"));
             for (int viewer = 0; viewer < 4; viewer++)

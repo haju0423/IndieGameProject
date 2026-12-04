@@ -4,11 +4,10 @@ using UnityEngine.Rendering;
 // These cards are a settled-hand display. They never enter the table's board or showdown lists.
 internal sealed class Play2RabbitCards
 {
-    private const float Spacing = .111f;
-    private const float CardScale = 1.18f;
+    private const float CardScale = 1.38f;
+    private const float DealSeconds = .31f, DealGap = .085f;
     private const float FlipSeconds = .31f;
     private const float FlipGap = .09f;
-    private static readonly Vector3 Row = new(0f, .013f, -.245f);
     private static readonly Quaternion FaceUp = Quaternion.Euler(-8f, 0f, 0f);
     private static readonly Quaternion FaceDown = Quaternion.Euler(0f, 0f, 180f);
     private static readonly Color BorderColor = new(.25f, .65f, .65f);
@@ -22,9 +21,10 @@ internal sealed class Play2RabbitCards
     private MeshRenderer[] fronts;
     private MeshRenderer border;
     private MaterialPropertyBlock tint;
-    private float flipAt;
+    private Vector3 deckOrigin;
+    private float spacing, dealAt, flipAt;
     private int sounded;
-    private bool finished;
+    private bool dealt, finished;
     internal bool Revealed { get; private set; }
     internal bool Visible
     {
@@ -40,7 +40,7 @@ internal sealed class Play2RabbitCards
         this.face = face;
     }
 
-    internal void Present(int count, int[] values, Quaternion facing, bool visible)
+    internal void Present(int count, int[] values, Quaternion facing, Vector3 center, float slotSpacing, Vector3 fromDeck, bool visible)
     {
         if (count <= 0)
         {
@@ -50,18 +50,18 @@ internal sealed class Play2RabbitCards
         if (cards == null || cards.Length != count)
         {
             Reset();
-            Create(count, facing);
+            Create(count, facing, center, slotSpacing, fromDeck);
         }
         Visible = visible;
         if (Revealed || values?.Length != count) return;
         Revealed = true;
-        flipAt = Time.unscaledTime;
+        flipAt = Mathf.Max(Time.unscaledTime, dealAt + DealSeconds + (count - 1) * DealGap);
         for (int i = 0; i < count; i++) Play2TablePreview.SetCardValue(cards[i], values[i]);
     }
 
     internal bool Contains(Camera camera, Vector2 screen)
     {
-        if (!Visible || Revealed || !camera.pixelRect.Contains(screen)) return false;
+        if (!Visible || !dealt || Revealed || !camera.pixelRect.Contains(screen)) return false;
         Ray ray = camera.ScreenPointToRay(screen);
         foreach (var card in cards)
         {
@@ -81,7 +81,21 @@ internal sealed class Play2RabbitCards
 
     internal void Animate(System.Action flipSound)
     {
-        if (!Revealed || !Visible || finished) return;
+        if (!Visible || finished) return;
+        if (!dealt)
+        {
+            float dealElapsed = Time.unscaledTime - dealAt;
+            for (int i = 0; i < cards.Length; i++)
+            {
+                float flight = (dealElapsed - i * DealGap) / DealSeconds;
+                cards[i].gameObject.SetActive(flight >= 0f);
+                float progress = Mathf.SmoothStep(0f, 1f, flight);
+                cards[i].transform.localPosition = Vector3.Lerp(deckOrigin, Rest(i), progress)
+                    + Vector3.up * (.044f * Mathf.Sin(Mathf.PI * progress));
+            }
+            dealt = dealElapsed >= DealSeconds + (cards.Length - 1) * DealGap;
+        }
+        if (!dealt || !Revealed) return;
         float elapsed = Time.unscaledTime - flipAt;
         for (int i = 0; i < cards.Length; i++)
         {
@@ -109,7 +123,7 @@ internal sealed class Play2RabbitCards
         group = null;
         cards = null;
         Revealed = false;
-        finished = false;
+        dealt = finished = false;
         sounded = 0;
     }
 
@@ -119,31 +133,35 @@ internal sealed class Play2RabbitCards
         if (plateMaterial != null) Object.Destroy(plateMaterial);
     }
 
-    private void Create(int count, Quaternion facing)
+    private void Create(int count, Quaternion facing, Vector3 center, float slotSpacing, Vector3 fromDeck)
     {
         group = new GameObject("Rabbit Hunting Cards").transform;
         group.SetParent(table, false);
-        group.SetLocalPositionAndRotation(facing * Row, facing);
+        group.SetLocalPositionAndRotation(center, facing);
+        deckOrigin = group.InverseTransformPoint(fromDeck);
+        dealAt = Time.unscaledTime;
+        spacing = slotSpacing;
         plateMaterial ??= new Material(Shader.Find("Universal Render Pipeline/Lit") ?? face.shader);
         tint ??= new MaterialPropertyBlock();
-        float width = count * Spacing + .024f;
-        border = Plate("Rabbit Tray Rim", new Vector3(width, .003f, .167f), 0f, BorderColor);
-        Plate("Rabbit Tray Felt", new Vector3(width - .007f, .003f, .160f), .002f, new Color(.064f, .23f, .25f));
+        float width = count * spacing - .009f;
+        border = Plate("Rabbit Tray Rim", new Vector3(width, .003f, .184f), 0f, BorderColor);
+        Plate("Rabbit Tray Felt", new Vector3(width - .007f, .003f, .177f), .002f, new Color(.064f, .23f, .25f));
         cards = new CardVisual[count];
         fronts = new MeshRenderer[count];
         for (int i = 0; i < count; i++)
         {
             var card = cards[i] = Object.Instantiate(prefab, group);
             card.name = "Rabbit Card " + (i + 1);
-            card.transform.SetLocalPositionAndRotation(Rest(i), FaceDown);
+            card.transform.SetLocalPositionAndRotation(deckOrigin, FaceDown);
             card.transform.localScale = Vector3.one * CardScale;
+            card.gameObject.SetActive(false);
             var front = fronts[i] = card.transform.Find("Front").GetComponent<MeshRenderer>();
             front.sharedMaterial = face;
             front.enabled = false;
         }
     }
 
-    private Vector3 Rest(int index) => new((index - (cards.Length - 1) * .5f) * Spacing, .016f, 0f);
+    private Vector3 Rest(int index) => new((index - (cards.Length - 1) * .5f) * spacing, .018f, 0f);
 
     private MeshRenderer Plate(string name, Vector3 size, float height, Color color)
     {

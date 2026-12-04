@@ -25,6 +25,8 @@ internal sealed class Play2HandGuide
     private readonly TextMeshProUGUI summary, cards, wallet, result;
     private readonly RectTransform walletDivider;
     private readonly RectTransform panel, legend, overlay;
+    private readonly RectTransform startingStrength;
+    private readonly UnityEngine.UI.RawImage[] startingStars = new UnityEngine.UI.RawImage[5];
     private bool expanded, actionPickerOpen, village;
     internal RectTransform HelpButton { get; }
     internal bool IsOpen => expanded && !actionPickerOpen;
@@ -54,6 +56,20 @@ internal sealed class Play2HandGuide
             Play2HudArt.MarketAccent, font, style: FontStyles.Bold);
         result.textWrappingMode = TextWrappingModes.NoWrap;
         Play2HudArt.Fit(result, 12);
+        startingStrength = Play2UGui.Panel("Starting Hand Strength", panel, new Vector2(-39, 44),
+            new Vector2(152, 26), Play2UGui.Hex("17211DF0"));
+        Play2UGui.Text("Starting Hand", startingStrength, "시작패", new Vector2(-47, 0), new Vector2(49, 22),
+            14, Play2HudArt.MarketInk, font, style: FontStyles.Bold);
+        var starIcon = Resources.Load<Texture2D>("TablePresentation/StartingStar");
+        for (int i = 0; i < startingStars.Length; i++)
+        {
+            var icon = Play2UGui.Rect("Strength Star " + (i + 1), startingStrength,
+                new Vector2(-14 + i * 17, 0), new Vector2(15, 15));
+            startingStars[i] = icon.gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            startingStars[i].texture = starIcon;
+            startingStars[i].raycastTarget = false;
+        }
+        startingStrength.gameObject.SetActive(false);
         var help = Play2HudArt.Button("Hand Help", parent, "족보 ?", new Vector2(-131, -32), new Vector2(80, 34),
             "PlayingBadge", Play2UGui.Cream, font, Toggle, 16);
         HelpButton = help.GetComponent<RectTransform>();
@@ -133,6 +149,7 @@ internal sealed class Play2HandGuide
         summary.rectTransform.anchoredPosition = village ? new Vector2(-54, 0) : new Vector2(0, 18);
         summary.alignment = village ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.Center;
         summary.color = village ? Play2HudArt.MarketInk : Play2UGui.Gold;
+        startingStrength.anchoredPosition = village ? new Vector2(-39, 44) : new Vector2(0, 54);
         wallet.gameObject.SetActive(village);
         walletDivider.gameObject.SetActive(village);
         result.gameObject.SetActive(false);
@@ -161,6 +178,7 @@ internal sealed class Play2HandGuide
     {
         var game = packet.game;
         panel.gameObject.SetActive(!portrait && !(shownBoard == null && dealing && game.board.Length == 0 && !game.hasResult));
+        if (game.hasResult || game.board.Length > 0 || portrait || dealing) startingStrength.gameObject.SetActive(false);
         if (handId != game.handId)
         {
             handId = game.handId;
@@ -172,6 +190,7 @@ internal sealed class Play2HandGuide
         if (viewer?.status == (int)HoldemSeatStatus.Folded || (viewer?.status == (int)HoldemSeatStatus.Busted
             && !Play2SettlementSummary.IsPublicHand(viewer)))
         {
+            startingStrength.gameObject.SetActive(false);
             string label = viewer.status == (int)HoldemSeatStatus.Folded ? "폴드" : "탈락";
             ShowRank(-1, label, "대화는 계속할 수 있습니다.");
             holeCards = board = Array.Empty<int>();
@@ -181,12 +200,21 @@ internal sealed class Play2HandGuide
         var myCards = viewer?.dealtIn == true ? viewer.visibleCards : null;
         if (myCards?.Length != 2)
         {
+            startingStrength.gameObject.SetActive(false);
             string label = viewer?.dealtIn == true ? "카드 배분 대기" : "이번 판 내 카드 없음";
             if (summary.text != label) ShowRank(-1, label, "");
             holeCards = board = Array.Empty<int>();
             return;
         }
         var visible = shownBoard ?? game.board;
+        bool preflop = !game.hasResult && !portrait && !dealing && visible.Length == 0;
+        startingStrength.gameObject.SetActive(preflop);
+        if (preflop)
+        {
+            int stars = HoldemStartingHandStrength.Stars(PokerCard.FromId(myCards[0]), PokerCard.FromId(myCards[1]));
+            for (int i = 0; i < startingStars.Length; i++)
+                startingStars[i].color = i < stars ? Play2HudArt.MarketAccent : Play2UGui.Hex("566259");
+        }
         if (holeCards.SequenceEqual(myCards) && board.SequenceEqual(visible)) return;
         holeCards = myCards;
         board = visible;
