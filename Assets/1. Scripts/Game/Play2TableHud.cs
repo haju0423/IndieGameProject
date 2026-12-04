@@ -316,7 +316,7 @@ internal sealed partial class Play2TableHud
         var verdict = value.hasTurnAccusation ? value.turnAccusation : null;
         bool cinematicVerdict = table.PresentsVerdict(verdict);
         string verdictKey = verdict != null && verdict.handId == value.game.handId
-            ? $"a:{verdict.handId}:{verdict.street}:{verdict.accuser}:{verdict.target}" : null;
+            ? $"a:{verdict.handId}:{verdict.street}:{verdict.accuser}:{verdict.caught}" : null;
         if (value.game.hasResult && (packet?.game.hasResult != true || packet.game.handId != value.game.handId))
         {
             announceSettlement = packet?.hasGame == true && packet.game.handId == value.game.handId;
@@ -548,8 +548,8 @@ internal sealed partial class Play2TableHud
         if (verdictKey != null && !cinematicVerdict)
         {
             var result = verdict;
-            string outcome = $"{Name(result.accuser)} → {Name(result.target)}   "
-                + (result.caught ? $"고발 적중\n{Name(result.target)} 폴드" : $"고발 실패\n{Name(result.accuser)} 폴드");
+            string outcome = Play2SettlementSummary.AccusationLine(Name, result.accuser, result.target, result.caught)
+                + $"\n{Name(result.caught ? result.target : result.accuser)} 폴드";
             if (!result.caught && packet.hasHistory)
             {
                 var fine = packet.history?.entries?.LastOrDefault(entry =>

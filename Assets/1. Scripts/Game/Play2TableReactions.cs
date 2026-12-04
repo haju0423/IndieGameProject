@@ -104,29 +104,23 @@ internal sealed class Play2TableReactions
             started[index] = Time.time;
         }
         var verdict = packet.hasTurnAccusation ? packet.turnAccusation : null;
-        string accusation = verdict == null ? null : $"{verdict.handId}:{verdict.street}:{verdict.accuser}:{verdict.target}";
+        string accusation = verdict == null ? null : $"{verdict.handId}:{verdict.street}:{verdict.accuser}:{verdict.caught}";
         if (reset || newHand) lastAccusation = accusation;
         else if (accusation != null && lastAccusation != accusation)
         {
             lastAccusation = accusation;
             table.PlayAccusationSound(verdict.caught);
-            if (table.AccusationPlaying)
+            if (verdict.caught)
             {
-                if (verdict.caught)
-                {
+                if (table.AccusationPlaying)
                     Begin(verdict.accuser, verdict.target, Play2Gesture.Celebrate, .25f);
-                    Begin(verdict.target, verdict.accuser, Play2Gesture.Despair, .10f);
-                }
                 else
-                {
-                    Begin(verdict.target, verdict.accuser, Play2Gesture.ThumbsDown, .12f);
-                    Begin(verdict.accuser, verdict.target, Play2Gesture.Despair, .20f);
-                }
+                    Begin(verdict.accuser, verdict.target, Play2Gesture.Point, 0);
+                Begin(verdict.target, verdict.accuser, Play2Gesture.Despair, .10f);
             }
             else
             {
-                Begin(verdict.accuser, verdict.target, Play2Gesture.Point, 0);
-                Begin(verdict.target, verdict.accuser, verdict.caught ? Play2Gesture.Despair : Play2Gesture.ThumbsDown, .45f);
+                Begin(verdict.accuser, verdict.accuser, Play2Gesture.Despair, .20f);
             }
         }
     }
@@ -137,10 +131,10 @@ internal sealed class Play2TableReactions
         CancelGesture(accuser);
     }
 
-    internal void AnimateAccusation(int accuser, int target, float age)
+    internal void AnimateAccusation(int accuser, float age)
     {
         int index = accuser - 1;
-        if (index < 0 || age >= Play2AccusationScene.StageTransitionAt)
+        if (index < 0 || index >= actors.Length || age >= Play2AccusationScene.CutAt + .28f)
         {
             if (pointingSeat == 0) return;
             RestGestureHand(pointingSeat - 1);
@@ -148,10 +142,11 @@ internal sealed class Play2TableReactions
             pointingSeat = 0;
             return;
         }
-        if (age < .40f || target < 1 || !actors[index].activeInHierarchy) return;
+        if (age < .40f || !actors[index].activeInHierarchy) return;
         pointingSeat = accuser;
         Transform head = heads[index];
-        Vector3 aim = heads[target - 1].position;
+        Vector3 aim = table.TableCenter;
+        aim.y = head.position.y - .16f;
         GestureHand(index).AccusationPoint(aim, camera.transform.position, age);
 
         Vector3 direction = actors[index].transform.InverseTransformDirection(aim - head.position);
@@ -364,7 +359,7 @@ internal sealed class Play2TableReactions
     {
         ClearAim();
         Close();
-        AnimateAccusation(0, 0, 0);
+        AnimateAccusation(0, 0);
         for (int i = 0; i < actors.Length; i++)
         {
             chips.RestHand(i);

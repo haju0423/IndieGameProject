@@ -75,8 +75,8 @@ namespace Poker.Application
     [Serializable]
     public sealed class HoldemChatEntryPacket
     {
-        public long sequence;
-        public int seat;
+        public long sequence, handNumber;
+        public int seat, street;
         public string text;
     }
 
@@ -388,7 +388,7 @@ namespace Poker.Application
             if (round < 1 || round > packet.game.handNumber) throw new ArgumentException("Invalid match round.");
             return rules.ForRound(round);
         }
-        public const int ProtocolVersion = 1;
+        public const int ProtocolVersion = 2;
 
         public static HoldemProgressClock ReadProgressClock(HoldemRoomPacket packet)
         {
@@ -553,7 +553,8 @@ namespace Poker.Application
                 var accusation = source.TurnAccusation;
                 packet.hasTurnAccusation = true;
                 packet.turnAccusation = new HoldemTurnAccusationPacket { handId = accusation.HandId.ToString("N"),
-                    street = (int)accusation.Street, accuser = accusation.Accuser.Value, target = accusation.Target.Value,
+                    street = (int)accusation.Street, accuser = accusation.Accuser.Value,
+                    target = accusation.Caught ? accusation.Target.Value : 0,
                     caught = accusation.Caught };
             }
             if (source.Chat != null)
@@ -566,7 +567,10 @@ namespace Poker.Application
                 {
                     var entry = chat.GetEntry(i);
                     packet.chat.entries[i] = new HoldemChatEntryPacket
-                    { sequence = entry.Sequence, seat = entry.Speaker.Value, text = entry.Text };
+                    {
+                        sequence = entry.Sequence, seat = entry.Speaker.Value, text = entry.Text,
+                        handNumber = entry.HandNumber, street = entry.Street.HasValue ? (int)entry.Street.Value : -1
+                    };
                 }
             }
             if (source.OwnUtterances != null)
@@ -650,7 +654,7 @@ namespace Poker.Application
             {
                 var outcome = source.GetAccusationOutcome(i);
                 packet.accusationOutcomes[i] = new HoldemAccusationOutcomePacket { windowId = outcome.WindowId.ToString("N"),
-                    street = (int)outcome.Street, accuser = outcome.Accuser.Value, target = outcome.Target.Value,
+                    street = (int)outcome.Street, accuser = outcome.Accuser.Value, target = outcome.Hit ? outcome.Target.Value : 0,
                     hit = outcome.Hit, fine = outcome.Fine, potAward = outcome.PotAward };
             }
             if (source.FixedBetting != null)

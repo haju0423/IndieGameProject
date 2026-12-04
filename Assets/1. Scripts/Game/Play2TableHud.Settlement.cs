@@ -380,12 +380,13 @@ internal sealed partial class Play2TableHud
         private static string AccusationRecap(HoldemRoomPacket packet, Func<int, string> name)
         {
             var outcomes = packet.game.accusationOutcomes ?? Array.Empty<HoldemAccusationOutcomePacket>();
-            var rows = outcomes.Select(o => $"{name(o.accuser)} → {name(o.target)}   {(o.hit ? "고발 적중" : "고발 실패")}"
+            var rows = outcomes.Select(o => Play2SettlementSummary.AccusationLine(name, o.accuser, o.target, o.hit)
                 + (o.fine > 0 ? $"   벌금 {o.fine}칩" : "")).ToList();
             var last = packet.hasTurnAccusation ? packet.turnAccusation : null;
             if (last != null && last.handId == packet.game.handId &&
-                !outcomes.Any(o => o.accuser == last.accuser && o.target == last.target && o.street == last.street && o.hit == last.caught))
-                rows.Add($"{name(last.accuser)} → {name(last.target)}   {(last.caught ? "고발 적중" : "고발 실패")}");
+                !outcomes.Any(o => o.accuser == last.accuser && o.street == last.street && o.hit == last.caught
+                    && (!last.caught || o.target == last.target)))
+                rows.Add(Play2SettlementSummary.AccusationLine(name, last.accuser, last.target, last.caught));
             return rows.Count == 0 ? NoAccusation : (outcomes.Length > 0 ? "고발 결과\n" : "최근 고발\n") + string.Join("\n", rows);
         }
 

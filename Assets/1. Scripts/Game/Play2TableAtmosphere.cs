@@ -174,12 +174,12 @@ internal sealed class Play2TableAtmosphere : MonoBehaviour
             RenderSettings.ambientIntensity = .32f;
             RenderSettings.reflectionIntensity = .1f;
         }
-        var face = heads[target - 1].position;
+        var face = heads[(target > 0 ? target : accuser) - 1].position;
         Vector3 towardCenter = Vector3.ProjectOnPlane(accusationLightCenter - face, Vector3.up).normalized;
         accusationFill.transform.position = face + towardCenter * .84f + Vector3.up * .21f;
         accusationFill.enabled = true;
         seatLights[accuser - 1].transform.LookAt(heads[accuser - 1].position);
-        seatLights[target - 1].transform.LookAt(face);
+        if (target > 0) seatLights[target - 1].transform.LookAt(face);
     }
 
     internal void LightPortrait(int winner)

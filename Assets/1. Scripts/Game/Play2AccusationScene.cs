@@ -8,7 +8,7 @@ using UnityEngine.UI;
 // The room commits the verdict immediately. Hold the previous presentation until the reveal.
 internal sealed class Play2AccusationScene
 {
-    internal const float CutAt = 2.25f, StageAt = 4.00f, RevealAt = 7.65f, Duration = 10.40f;
+    internal const float CutAt = 2.65f, StageAt = 4.40f, RevealAt = 9.60f, Duration = 13.20f;
     internal const float StageTransitionAt = StageAt - .28f;
     private static readonly Color Cream = Play2UGui.Hex("FFF0D1");
     private static readonly Color Amber = Play2UGui.Hex("F0CA83");
@@ -22,7 +22,7 @@ internal sealed class Play2AccusationScene
     private readonly Play2AccusationInk verdictInk;
     private readonly RawImage accuserFace, targetFace;
     private readonly Image[] beats = new Image[3];
-    private bool styledResult;
+    private bool styledResult, playedImpact;
     private HoldemRoomPacket confirmed;
     private HoldemTurnAccusationPacket shownVerdict;
     private float started;
@@ -31,7 +31,7 @@ internal sealed class Play2AccusationScene
     internal float Age => Time.unscaledTime - started;
     internal float FinishAt => started + Duration;
     internal int Accuser => confirmed?.turnAccusation.accuser ?? 0;
-    internal int Target => confirmed?.turnAccusation.target ?? 0;
+    internal int RevealedTarget => ResultVisible && shownVerdict.caught ? shownVerdict.target : 0;
     internal bool IsStage => Playing && Age >= StageTransitionAt;
     internal bool ResultVisible => Playing && Age >= RevealAt;
 
@@ -125,7 +125,7 @@ internal sealed class Play2AccusationScene
 
     internal bool Shows(HoldemTurnAccusationPacket verdict) => SameVerdict(shownVerdict, verdict);
 
-    internal HoldemRoomPacket Present(HoldemRoomPacket current, HoldemRoomPacket incoming, Action<int, int> onCall)
+    internal HoldemRoomPacket Present(HoldemRoomPacket current, HoldemRoomPacket incoming, Action<int> onCall, Action onImpact)
     {
         bool sameHand = current?.hasGame == true && incoming?.hasGame == true
             && current.sessionId == incoming.sessionId && current.viewerSeat == incoming.viewerSeat
@@ -145,9 +145,10 @@ internal sealed class Play2AccusationScene
             shownVerdict = verdict;
             started = Time.unscaledTime;
             styledResult = false;
+            playedImpact = false;
             Play2HudArt.SetSeatPortrait(accuserFace, verdict.accuser);
-            Play2HudArt.SetSeatPortrait(targetFace, verdict.target);
-            pairing.text = $"{Name(incoming, verdict.accuser)}  →  {Name(incoming, verdict.target)}";
+            targetFace.gameObject.SetActive(false);
+            pairing.text = $"{Name(incoming, verdict.accuser)}의 고발";
             int folded = verdict.caught ? verdict.target : verdict.accuser;
             string outcome = $"{Name(incoming, folded)} 폴드";
             var fine = incoming.history?.entries?.LastOrDefault(entry => entry.kind == (int)HoldemHistoryKind.AccusationFine
@@ -156,9 +157,14 @@ internal sealed class Play2AccusationScene
             detail.text = outcome;
             overlay.gameObject.SetActive(true);
             overlay.SetAsLastSibling();
-            onCall(verdict.accuser, verdict.target);
+            onCall(verdict.accuser);
         }
         if (!Playing) return incoming;
+        if (!playedImpact && Age >= CutAt)
+        {
+            playedImpact = true;
+            if (Age < StageAt) onImpact();
+        }
         Draw();
         return ResultVisible ? confirmed : current;
     }
@@ -196,6 +202,12 @@ internal sealed class Play2AccusationScene
             verdictRule.color = trim;
             judgment.color = trim;
             judgment.text = shownVerdict.caught ? "고발 적중" : "고발 실패";
+            if (RevealedTarget > 0)
+            {
+                Play2HudArt.SetSeatPortrait(targetFace, RevealedTarget);
+                targetFace.gameObject.SetActive(true);
+                pairing.text = $"{Name(confirmed, Accuser)}  →  {Name(confirmed, RevealedTarget)}";
+            }
             styledResult = result;
         }
 
@@ -213,7 +225,7 @@ internal sealed class Play2AccusationScene
             beat.gameObject.SetActive(!result);
             if (result) continue;
 
-            float beatAt = StageAt + .52f + i * 1.03f;
+            float beatAt = StageAt + .75f + i * 1.36f;
             float light = Mathf.SmoothStep(0f, 1f, (age - beatAt) / .30f);
             beat.color = Color.Lerp(Play2UGui.Hex("54464C"), Amber, light);
             float pulse = 1f + .30f * Mathf.Sin(Mathf.Clamp01((age - beatAt) / .32f) * Mathf.PI);
@@ -228,7 +240,8 @@ internal sealed class Play2AccusationScene
     }
 
     private static bool SameVerdict(HoldemTurnAccusationPacket a, HoldemTurnAccusationPacket b) =>
-        a != null && b != null && a.handId == b.handId && a.street == b.street && a.accuser == b.accuser && a.target == b.target;
+        a != null && b != null && a.handId == b.handId && a.street == b.street && a.accuser == b.accuser
+        && a.caught == b.caught && (!a.caught || a.target == b.target);
 
     private static string Name(HoldemRoomPacket packet, int seat) =>
         packet.members.FirstOrDefault(member => member.seat == seat)?.name ?? $"{seat}번";

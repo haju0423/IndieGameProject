@@ -20,6 +20,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
 
     internal const float DockWidth = 280f;
     private const float RowSpacing = 5f;
+    private const float PhaseDividerHeight = 23f;
     private static readonly Color ChatText = Play2UGui.Hex("F0E6CB");
 
     private Play2TablePreview table;
@@ -36,9 +37,10 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private readonly List<MessageRow> rows = new();
     private sealed class MessageRow
     {
-        internal RectTransform Root;
+        internal RectTransform Root, MessageLine;
         internal HorizontalLayoutGroup Line;
-        internal TMP_Text Speaker, Text;
+        internal TMP_Text Speaker, Text, Phase;
+        internal Image LeftRule, RightRule;
         internal LayoutElement BodySize, BubbleSize;
         internal Image Bubble;
         internal RawImage Portrait;
@@ -48,6 +50,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private UnityEngine.UI.Outline inputFocus;
     private GameObject closeHint;
     private long firstMessage = -1, lastMessage = -1;
+    private (long hand, int street) lastPhase;
     private bool composing, recordsOpen, focusRequested;
     private int requestedEditFrame = -1;
     private int releasedFocusFrame = -1;
@@ -570,7 +573,7 @@ public sealed class Play2ChatCanvas : MonoBehaviour
 
     private void RememberVerdict(int street, int accuser, int target, bool caught)
     {
-        var verdict = (street, accuser, target, caught);
+        var verdict = (street, accuser, caught ? target : 0, caught);
         if (!verdicts.Contains(verdict)) verdicts.Add(verdict);
     }
 
@@ -595,8 +598,8 @@ public sealed class Play2ChatCanvas : MonoBehaviour
             for (int i = 0; i < verdicts.Count; i++)
             {
                 var verdict = verdicts[i];
-                string outcome = verdict.caught ? "고발 성공" : "고발 실패";
-                SetRow(allowed.Count + i, "고발", $"{Name(verdict.accuser)} → {Name(verdict.target)}  {outcome}");
+                string outcome = Play2SettlementSummary.AccusationLine(Name, verdict.accuser, verdict.target, verdict.caught);
+                SetRow(allowed.Count + i, "고발", outcome);
             }
             if (count == 0) SetRow(0, "딜러", "아직 채택된 문장이나 고발이 없어요.");
             for (int i = Mathf.Max(1, count); i < rows.Count; i++) rows[i].Root.gameObject.SetActive(false);
@@ -607,43 +610,77 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         var entries = packet.chat.entries;
         long oldest = entries.Length == 0 ? -1 : entries[0].sequence;
         long newest = entries.Length == 0 ? -1 : entries[entries.Length - 1].sequence;
-        if (oldest == firstMessage && newest == lastMessage) return;
+        var phase = (hand: packet.game.handNumber, street: packet.game.street);
+        if (oldest == firstMessage && newest == lastMessage && phase == lastPhase) return;
         bool keepScroll = scroll.content.rect.height > scroll.viewport.rect.height
             && scroll.verticalNormalizedPosition > .01f;
         float offset = scroll.content.anchoredPosition.y;
         if (keepScroll && firstMessage >= 0 && oldest > firstMessage)
         {
-            int removed = (int)System.Math.Min(rows.Count, oldest - firstMessage);
+            int removed = (int)System.Math.Min(HoldemRoom.RetainedChatEntries, oldest - firstMessage);
+            removed = Mathf.Min(rows.Count, removed);
             for (int i = 0; i < removed; i++) offset -= rows[i].Root.rect.height + RowSpacing;
+            if (removed < rows.Count && !rows[removed].Phase.transform.parent.gameObject.activeSelf
+                && PhaseLabel(entries[0].handNumber, entries[0].street) != null)
+                offset += PhaseDividerHeight;
             offset = Mathf.Max(0, offset);
         }
         firstMessage = oldest;
         lastMessage = newest;
+        lastPhase = phase;
+        (long hand, int street) previous = default;
         for (int i = 0; i < entries.Length; i++)
         {
             var entry = entries[i];
-            SetRow(i, Name(entry.seat), Play2TableReactions.Describe(entry.text, packet), entry.seat);
+            var section = (entry.handNumber, entry.street);
+            string divider = section != previous ? PhaseLabel(entry.handNumber, entry.street) : null;
+            SetRow(i, Name(entry.seat), Play2TableReactions.Describe(entry.text, packet), entry.seat, divider);
+            previous = section;
         }
-        for (int i = entries.Length; i < rows.Count; i++) rows[i].Root.gameObject.SetActive(false);
+        int countWithDivider = entries.Length;
+        if (phase != previous && !packet.game.hasResult && PhaseLabel(phase.hand, phase.street) is string active)
+        {
+            SetRow(countWithDivider++, null, null, divider: active);
+        }
+        for (int i = countWithDivider; i < rows.Count; i++) rows[i].Root.gameObject.SetActive(false);
         RestoreScroll(keepScroll, offset);
     }
 
     private string Name(int seat) => packet.members.FirstOrDefault(m => m.seat == seat)?.name ?? $"{seat}번";
 
-    private void SetRow(int index, string name, string text, int seat = 0)
+    private static string PhaseLabel(long hand, int street)
+    {
+        if (hand <= 0) return null;
+        return (HoldemStreet)street switch
+        {
+            HoldemStreet.Preflop => "프리플랍",
+            HoldemStreet.Flop => "플랍",
+            HoldemStreet.Turn => "턴",
+            HoldemStreet.River => "리버",
+            HoldemStreet.Complete => "정산",
+            _ => null
+        };
+    }
+
+    private void SetRow(int index, string name, string text, int seat = 0, string divider = null)
     {
         if (index == rows.Count) rows.Add(CreateMessageRow());
         var row = rows[index];
         row.Seat = seat;
-        row.ShowIdentity = recordsOpen || seat <= 0 || index == 0 || rows[index - 1].Seat != seat;
+        row.Phase.text = divider ?? "";
+        row.Phase.transform.parent.gameObject.SetActive(divider != null);
+        row.MessageLine.gameObject.SetActive(text != null);
+        row.ShowIdentity = divider != null || recordsOpen || seat <= 0 || index == 0 || rows[index - 1].Seat != seat;
         row.Speaker.text = seat > 0 && seat == packet?.viewerSeat ? "나" : name;
-        row.Text.text = text;
+        row.Text.text = text ?? "";
         PaintRow(row);
         row.Root.gameObject.SetActive(true);
     }
 
     private void PaintRow(MessageRow row)
     {
+        row.Phase.color = village ? Play2UGui.Hex("D4BE91") : Play2UGui.Hex("BDC5B7");
+        row.LeftRule.color = row.RightRule.color = village ? Play2UGui.Hex("C1A87765") : Play2UGui.Hex("A4BAAB65");
         bool own = !recordsOpen && row.Seat > 0 && row.Seat == packet?.viewerSeat;
         row.Line.childAlignment = own ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
         bool showPortrait = !recordsOpen && Play2HudArt.SetSeatPortrait(row.Portrait, row.Seat);
@@ -671,18 +708,29 @@ public sealed class Play2ChatCanvas : MonoBehaviour
     private MessageRow CreateMessageRow()
     {
         var root = Play2UGui.Rect("Chat Message", scroll.content, Vector2.zero, Vector2.zero);
-        var line = root.gameObject.AddComponent<HorizontalLayoutGroup>();
+        var stack = root.gameObject.AddComponent<VerticalLayoutGroup>();
+        stack.childControlWidth = stack.childControlHeight = true;
+        stack.childForceExpandWidth = true;
+        stack.childForceExpandHeight = false;
+        var divider = Play2UGui.Rect("Chat Phase Divider", root, Vector2.zero, Vector2.zero);
+        divider.gameObject.AddComponent<LayoutElement>().preferredHeight = PhaseDividerHeight;
+        var phase = Play2UGui.Text("Round Phase", divider, "", Vector2.zero, new Vector2(80, 22), 14,
+            ChatText, Font, style: FontStyles.Bold);
+        var left = CreatePhaseRule(divider, false);
+        var right = CreatePhaseRule(divider, true);
+        var messageLine = Play2UGui.Rect("Chat Message Line", root, Vector2.zero, Vector2.zero);
+        var line = messageLine.gameObject.AddComponent<HorizontalLayoutGroup>();
         line.childControlWidth = line.childControlHeight = true;
         line.childForceExpandWidth = line.childForceExpandHeight = false;
         line.padding = new RectOffset(4, 4, 0, 0);
         line.spacing = 7;
 
-        var portrait = Play2UGui.Rect("Portrait", root, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
+        var portrait = Play2UGui.Rect("Portrait", messageLine, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
         portrait.raycastTarget = false;
         var portraitSize = portrait.gameObject.AddComponent<LayoutElement>();
         portraitSize.minWidth = portraitSize.preferredWidth = 27;
         portraitSize.preferredHeight = 27;
-        var body = Play2UGui.Rect("Message Body", root, Vector2.zero, Vector2.zero);
+        var body = Play2UGui.Rect("Message Body", messageLine, Vector2.zero, Vector2.zero);
         var bodySize = body.gameObject.AddComponent<LayoutElement>();
         var content = body.gameObject.AddComponent<VerticalLayoutGroup>();
         content.childControlWidth = content.childControlHeight = true;
@@ -710,9 +758,20 @@ public sealed class Play2ChatCanvas : MonoBehaviour
         text.rectTransform.offsetMax = new Vector2(-8, -4);
         return new MessageRow
         {
-            Root = root, Line = line, Speaker = speaker, BodySize = bodySize, Portrait = portrait,
+            Root = root, MessageLine = messageLine, Phase = phase, LeftRule = left, RightRule = right,
+            Line = line, Speaker = speaker, BodySize = bodySize, Portrait = portrait,
             Bubble = bubble.GetComponent<Image>(), BubbleSize = bubbleSize, Text = text
         };
+    }
+
+    private static Image CreatePhaseRule(RectTransform divider, bool right)
+    {
+        var rule = Play2UGui.Rect(right ? "Right Rule" : "Left Rule", divider, Vector2.zero, Vector2.zero);
+        rule.anchorMin = new Vector2(right ? .5f : 0, .5f);
+        rule.anchorMax = new Vector2(right ? 1f : .5f, .5f);
+        rule.offsetMin = new Vector2(right ? 43f : 8f, -.5f);
+        rule.offsetMax = new Vector2(right ? -8f : -43f, .5f);
+        return Play2UGui.Image(rule, Color.white);
     }
 
     private void Send(bool fromKeyboard)

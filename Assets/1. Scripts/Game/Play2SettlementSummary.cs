@@ -5,6 +5,9 @@ using Poker.Foundation;
 
 internal static class Play2SettlementSummary
 {
+    internal static string AccusationLine(Func<int, string> name, int accuser, int target, bool hit) =>
+        hit ? $"{name(accuser)} → {name(target)}   고발 적중" : $"{name(accuser)}의 고발 실패";
+
     internal static bool HasShowdownCards(HoldemSeatPacket seat) =>
         seat.dealtIn && seat.status != (int)HoldemSeatStatus.Folded && seat.visibleCards?.Length == 2;
 
