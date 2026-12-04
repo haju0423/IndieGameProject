@@ -224,7 +224,8 @@ public sealed class Play2TablePreview : MonoBehaviour
         bool cinematic = AccusationPlaying;
         if (viewer > 0 && (cinematic || wasAccusationPlaying))
             players[viewer - 1].SetActive(cinematic && accusation.Age >= .30f
-                && accusation.Age < Play2AccusationScene.Duration - .47f);
+                && accusation.Age < Play2AccusationScene.Duration - .47f
+                && (!accusation.IsStage || accusation.Target == viewer));
         wasAccusationPlaying = cinematic;
         float standFraming = 0f;
         float peek = viewer > 0 ? grips[viewer - 1]?.PeekFocus ?? 0f : 0f;
@@ -477,8 +478,8 @@ public sealed class Play2TablePreview : MonoBehaviour
             Vector3 inward = Vector3.ProjectOnPlane(tabletop.position - respondent.position, Vector3.up).normalized;
             Vector3 side = Vector3.Cross(Vector3.up, inward);
             float approach = Mathf.InverseLerp(Play2AccusationScene.StageAt, Play2AccusationScene.RevealAt, age);
-            point = respondent.position - Vector3.up * .14f;
-            offset = inward * Mathf.Lerp(1.50f, 1.34f, approach) + side * .34f + Vector3.up * .19f;
+            point = respondent.position - Vector3.up * .04f;
+            offset = inward * Mathf.Lerp(1.62f, 1.50f, approach) + side * .26f + Vector3.up * .25f;
         }
         Vector3 position = point + offset;
         float enter = Mathf.SmoothStep(0f, 1f, age / .30f);
